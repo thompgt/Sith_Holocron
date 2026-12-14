@@ -8,6 +8,7 @@ from src.llm.groq_wrapper import DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL, GroqC
 def groq_wrapper(monkeypatch):
     monkeypatch.delenv("HOLOCRON_GROQ_MODEL", raising=False)
     monkeypatch.delenv("HOLOCRON_MAX_OUTPUT_TOKENS", raising=False)
+    monkeypatch.delenv("HOLOCRON_REASONING_EFFORT", raising=False)
     return GroqChatWrapper(api_key="mock_key")
 
 
@@ -22,11 +23,21 @@ def test_output_is_capped_and_retries_are_limited(groq_wrapper):
     assert groq_wrapper.llm.max_retries == 1
 
 
+def test_gpt_oss_gets_low_reasoning_effort(groq_wrapper):
+    assert groq_wrapper.llm.reasoning_effort == "low"
+
+
+def test_other_models_are_not_sent_reasoning_effort(monkeypatch):
+    monkeypatch.setenv("HOLOCRON_GROQ_MODEL", "qwen/qwen3.8-27b")
+    wrapper = GroqChatWrapper(api_key="mock_key")
+    assert wrapper.llm.reasoning_effort is None
+
+
 def test_model_and_token_cap_come_from_env(monkeypatch):
-    monkeypatch.setenv("HOLOCRON_GROQ_MODEL", "llama-3.1-8b-instant")
+    monkeypatch.setenv("HOLOCRON_GROQ_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setenv("HOLOCRON_MAX_OUTPUT_TOKENS", "128")
     wrapper = GroqChatWrapper(api_key="mock_key")
-    assert wrapper.model_name == "llama-3.1-8b-instant"
+    assert wrapper.model_name == "openai/gpt-oss-20b"
     assert wrapper.llm.max_tokens == 128
 
 

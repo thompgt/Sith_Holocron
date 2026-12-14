@@ -31,11 +31,12 @@ DEFAULT_ALLOWED_ORIGINS = "http://localhost:5180,http://127.0.0.1:5180"
 MAX_MESSAGE_CHARS = int(os.getenv("HOLOCRON_MAX_MESSAGE_CHARS", "500"))
 
 # Rate limits. The binding constraint on Groq's free tier is tokens, not
-# requests: llama-3.3-70b-versatile allows ~12k tokens a minute and ~100k a
-# day, and one answer here costs ~1,500-2,000 (context + 400-token cap). That
-# is roughly 6 answers a minute and 50 a day for the *whole app*, so the
-# global limits sit just under those and the per-visitor ones are a fraction
-# of them. Every value is overridable; 0 disables a limit.
+# requests: openai/gpt-oss-120b allows roughly 8k tokens a minute and 200k a
+# day (see console.groq.com/settings/limits for your account), and one answer
+# here costs ~1,500-2,000 (context + 400-token cap). That is about 4 answers a
+# minute for the *whole app*, so the global minute limit sits at that and the
+# daily and per-visitor limits are well inside the rest. Every value is
+# overridable; 0 disables a limit.
 
 #: Per-IP limit per short window.
 RATE_LIMIT_REQUESTS = int(os.getenv("HOLOCRON_RATE_LIMIT_REQUESTS", "3"))
@@ -45,7 +46,7 @@ RATE_LIMIT_WINDOW_SECONDS = float(os.getenv("HOLOCRON_RATE_LIMIT_WINDOW", "60"))
 IP_DAILY_LIMIT = int(os.getenv("HOLOCRON_IP_DAILY_LIMIT", "20"))
 
 #: Whole-app limits, shared by every caller.
-GLOBAL_MINUTE_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_MINUTE_LIMIT", "5"))
+GLOBAL_MINUTE_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_MINUTE_LIMIT", "4"))
 GLOBAL_DAILY_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_DAILY_LIMIT", "40"))
 
 #: Answers being generated at once. Each holds a Groq stream open.

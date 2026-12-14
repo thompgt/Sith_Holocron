@@ -16,7 +16,7 @@ sentence-transformers==5.5.1       # all-MiniLM-L6-v2 runs through this
 faiss-cpu==1.14.2
 
 # --- generation ----------------------------------------------------------
-langchain-groq==1.1.3              # llama-3.3-70b-versatile on Groq
+langchain-groq==1.1.3              # openai/gpt-oss-120b on Groq
 groq==0.37.1                       # SDK under langchain-groq; 1.x needs a newer langchain-core
 
 # --- API -----------------------------------------------------------------

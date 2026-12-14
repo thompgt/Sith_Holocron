@@ -10,9 +10,16 @@ from src.observability import metrics
 
 load_dotenv()
 
-#: Groq's free tier allows far more daily requests on the 8B model, but the 70B
-#: one holds a character voice much better. Override with HOLOCRON_GROQ_MODEL.
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+#: Groq retired its Llama chat models; gpt-oss-120b is the strongest chat model
+#: it serves and holds a character voice well. Override with HOLOCRON_GROQ_MODEL
+#: (e.g. openai/gpt-oss-20b for more headroom, or qwen/qwen3.8-27b).
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+#: gpt-oss reasons before it answers, and those tokens count against
+#: max_tokens and the quota. "low" spends ~10-20 on a short question; at the
+#: default "medium" a 400-token cap can be used up before the answer starts.
+#: Set HOLOCRON_REASONING_EFFORT to an empty string to send none.
+DEFAULT_REASONING_EFFORT = "low"
 
 #: Hard cap on generated tokens per answer. Groq meters tokens per minute and per
 #: day, so an unbounded answer spends quota that other requests need. A Sith
@@ -41,6 +48,13 @@ class GroqChatWrapper:
         self.max_tokens = max_tokens or int(
             os.getenv("HOLOCRON_MAX_OUTPUT_TOKENS", str(DEFAULT_MAX_OUTPUT_TOKENS))
         )
+        self.reasoning_effort = os.getenv(
+            "HOLOCRON_REASONING_EFFORT", DEFAULT_REASONING_EFFORT
+        )
+        extra = {}
+        # Only gpt-oss takes reasoning_effort; other models reject the field.
+        if self.reasoning_effort and self.model_name.startswith("openai/gpt-oss"):
+            extra["reasoning_effort"] = self.reasoning_effort
         self.llm = ChatGroq(
             model=self.model_name,
             api_key=self.api_key,
@@ -50,6 +64,7 @@ class GroqChatWrapper:
             # One retry at most. The SDK backs off on 429 by default, which
             # turns a quota problem into minutes of silently held requests.
             max_retries=1,
+            **extra,
         )
 
     def _prepare_messages(
