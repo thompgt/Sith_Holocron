@@ -173,6 +173,7 @@ flowchart TD
     subgraph Retrieve["Retrieval — src/retrieval/hybrid_retriever.py"]
         D1["similarity_search k*3"]
         D2["Split lore vs. dialogue<br/>filter dialogue by character<br/>rebalance by lore_weight"]
+        D3["Graph expansion<br/>master/apprentice links from the vault"]
     end
 
     subgraph Prompt["Prompting — src/llm/persona_manager.py"]
@@ -206,6 +207,7 @@ flowchart TD
     G2 --> D1
     C2 --> D1
     D1 --> D2 --> E2
+    D3 --> D2
     E1 --> F
     E2 --> F
     F -- "token chunks" --> G2
@@ -396,8 +398,9 @@ Darth Plagueis was a Muun Dark Lord of the [[Sith]] who trained [[Darth Sidious]
   title claimed twice, and a normal scrape keeps existing notes (`--refresh` overwrites them).
 - **Licence.** Note text is from Wookieepedia under CC BY-SA 3.0; each note's `source` links its page.
 
-`src/vault` also answers graph questions (`backlinks`, `neighbors(title, depth)`, typed `relations()`). Retrieval
-does not use them yet: the next step is to expand a hit on Darth Sidious with his master and apprentices.
+`src/vault` also answers graph questions (`backlinks`, `neighbors(title, depth)`, typed `relations()`,
+`related(titles, relations, depth)`, `mentioned_in(text)`). Retrieval uses the last two to follow master and
+apprentice links from the notes a question names; see §10.
 
 After editing the vault, rebuild the index (`python scripts/build_index.py`) and restart the backend.
 
