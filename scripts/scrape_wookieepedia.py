@@ -53,6 +53,15 @@ STOP_SECTIONS = (
 #: Infobox fields that become typed [[link]] relations, by data-source name.
 RELATION_SOURCES = {"masters": "masters", "apprentices": "apprentices", "affiliation": "affiliation"}
 
+#: Note types a relation may point at. Infobox cells carry asides ("trained in
+#: the dark side", "Jedi (formerly)"), so without this Sidious gets the dark
+#: side as an apprentice.
+RELATION_TARGET_TYPES = {
+    "masters": {"character"},
+    "apprentices": {"character"},
+    "affiliation": {"organization", "concept"},
+}
+
 #: Infobox fields kept as plain text properties.
 TEXT_SOURCES = ("species", "homeworld", "born", "died", "founded", "dissolved", "date", "outcome")
 
@@ -178,7 +187,9 @@ def _inline(node: Tag, link_map: dict[str, str]) -> str:
     return "".join(parts)
 
 
-def _infobox(soup: BeautifulSoup, link_map: dict[str, str]) -> dict:
+def _infobox(
+    soup: BeautifulSoup, link_map: dict[str, str], title_types: dict[str, str] | None = None
+) -> dict:
     fields: dict = {}
     box = soup.select_one("aside.portable-infobox")
     if box is None:
@@ -190,6 +201,9 @@ def _infobox(soup: BeautifulSoup, link_map: dict[str, str]) -> dict:
             links = []
             for a in value.select("a[title]"):
                 target = link_map.get(a["title"].casefold())
+                allowed = RELATION_TARGET_TYPES[RELATION_SOURCES[source]]
+                if title_types is not None and title_types.get(target) not in allowed:
+                    continue
                 if target and f"[[{target}]]" not in links:
                     links.append(f"[[{target}]]")
             if links:
@@ -210,6 +224,7 @@ def html_to_note(
     aliases: list[str],
     link_map: dict[str, str],
     max_chars: int = DEFAULT_MAX_CHARS,
+    title_types: dict[str, str] | None = None,
 ) -> tuple[dict, str]:
     """Convert a parsed article into note frontmatter and a Markdown body."""
     soup = BeautifulSoup(html, "html.parser")
@@ -221,7 +236,7 @@ def html_to_note(
         "license": LICENSE,
         "canon": True,
     }
-    meta.update(_infobox(soup, link_map))
+    meta.update(_infobox(soup, link_map, title_types))
 
     root = soup.select_one("div.mw-parser-output") or soup
     blocks: list[str] = []
@@ -285,10 +300,12 @@ def main(argv: list[str] | None = None) -> int:
     # Every name a link might use for a vault page -> the page's note title.
     link_map: dict[str, str] = {}
     alias_lists: dict[str, list[str]] = {}
-    for name, _ in seeds:
+    title_types: dict[str, str] = {}
+    for name, note_type in seeds:
         if name not in canonical:
             continue
         title = canonical[name]
+        title_types[title] = note_type
         alias_lists[title] = pick_aliases(title, redirects.get(title, []), name)
         for n in [title, name, *redirects.get(title, [])]:
             link_map.setdefault(n.casefold(), title)
@@ -312,7 +329,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  failed: {e}", file=sys.stderr)
             failed += 1
             continue
-        meta, body = html_to_note(title, html, note_type, alias_lists[title], link_map, args.max_chars)
+        meta, body = html_to_note(
+            title, html, note_type, alias_lists[title], link_map, args.max_chars, title_types
+        )
         if not body:
             print(f"  no article text found for {title}; not written", file=sys.stderr)
             failed += 1

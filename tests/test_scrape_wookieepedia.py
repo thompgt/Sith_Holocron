@@ -72,6 +72,15 @@ def test_body_is_capped_at_a_block_boundary():
     assert "Biography" not in body
 
 
+def test_relations_only_point_at_notes_of_the_right_type():
+    types = {"Darth Sidious": "concept", "Sith": "organization"}
+    meta, _ = html_to_note(
+        "Darth Plagueis", PAGE, "character", [], LINK_MAP, title_types=types
+    )
+    assert "apprentices" not in meta  # Sidious typed as a concept here: refused
+    assert meta["affiliation"] == ["[[Sith]]"]
+
+
 def test_aliases_put_the_seed_name_first_and_drop_noise():
     redirects = ["Sheev Palpatine", "Palpatine", "Darth Sidious/Legends", "Emperor (Galactic Empire)"]
     assert pick_aliases("Darth Sidious", redirects, "Palpatine") == ["Palpatine", "Sheev Palpatine"]
