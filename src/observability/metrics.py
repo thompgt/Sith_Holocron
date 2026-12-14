@@ -105,11 +105,15 @@ RETRIEVAL_CANDIDATES = Counter(
 # that the keyword index failed to build -- which it does silently, because a
 # missing keyword index degrades retrieval rather than raising.
 #
-# Three bounded label values, so no cardinality risk.
+# "graph" marks a chunk that only graph expansion reached (lineage links in
+# the vault); a zero series there with the vault loaded means expansion never
+# finds anything the main search missed.
+#
+# Four bounded label values, so no cardinality risk.
 RETRIEVAL_SOURCE = Counter(
     "holocron_retrieval_source_total",
     "Documents returned by retrieve(), by which retriever surfaced them: "
-    "dense only, lexical only, or both.",
+    "dense only, lexical only, both, or graph expansion only.",
     ["persona", "retriever"],
 )
 

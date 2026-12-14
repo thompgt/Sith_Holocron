@@ -12,6 +12,7 @@ from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
+from src.vault import VAULT_DIR, load_vault
 
 load_dotenv()
 
@@ -32,7 +33,9 @@ class SithHolocronCLI:
         # Initialize Retriever
         if not self.vs_manager.load():
             self._bootstrap_data()
-        self.retriever = HybridRetriever(self.vs_manager, persona_manager=self.pm)
+        self.retriever = HybridRetriever(
+            self.vs_manager, persona_manager=self.pm, vault=load_vault(VAULT_DIR)
+        )
 
     def _bootstrap_data(self):
         console.print("[bold yellow]Holocron energy low. Initializing data core...[/bold yellow]")

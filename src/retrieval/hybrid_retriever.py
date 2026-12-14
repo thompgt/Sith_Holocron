@@ -10,6 +10,7 @@ from src.retrieval.vector_store import VectorStoreManager
 if TYPE_CHECKING:
     from src.llm.persona_manager import PersonaManager
     from src.retrieval.keyword_index import KeywordIndex
+    from src.vault import Vault
 
 #: Reciprocal rank fusion constant. 60 is the value from the original RRF paper
 #: and the usual default: large enough that the top few ranks are close together
@@ -33,8 +34,14 @@ def document_identity(document: Document):
     )
 
 
+#: The typed vault edges graph expansion follows. Lineage only: affiliation
+#: edges point at hubs (Sith, Galactic Empire) that link to half the vault, so
+#: following them widens the search without aiming it.
+GRAPH_RELATIONS = ("masters", "apprentices")
+
+
 def reciprocal_rank_fusion(
-    ranked_lists: list[list[Document]], key
+    ranked_lists: list[list[Document]], key, weights: list[float] | None = None
 ) -> list[Document]:
     """Merge ranked lists by summing 1/(RRF_K + rank) across them.
 
@@ -46,14 +53,19 @@ def reciprocal_rank_fusion(
     The practical effect is that a document both retrievers rank modestly can
     outrank one that only a single retriever loves -- which is the entire reason
     to run two retrievers.
+
+    ``weights`` scales each list's contribution, one weight per list; omitted,
+    every list counts the same.
     """
+    if weights is None:
+        weights = [1.0] * len(ranked_lists)
     scores: dict = {}
     documents: dict = {}
-    for ranked in ranked_lists:
+    for ranked, weight in zip(ranked_lists, weights, strict=True):
         for rank, document in enumerate(ranked, start=1):
             identity = key(document)
             documents.setdefault(identity, document)
-            scores[identity] = scores.get(identity, 0.0) + 1.0 / (RRF_K + rank)
+            scores[identity] = scores.get(identity, 0.0) + weight / (RRF_K + rank)
 
     # Insertion order breaks ties, so the dense retriever's ordering wins when
     # fusion is genuinely indifferent -- deterministic, and the safer default
@@ -71,8 +83,17 @@ class HybridRetriever:
         persona_manager: Optional["PersonaManager"] = None,
         keyword_index: "KeywordIndex | None" = None,
         use_keyword: bool = True,
+        vault: "Vault | None" = None,
+        graph_depth: int = 2,
+        graph_weight: float = 1.0,
     ):
         self.vs_manager = vector_store_manager
+        # Graph expansion runs only when a vault is supplied: the index alone
+        # has no edges. graph_depth=0 turns it off with the vault still loaded,
+        # which is how the eval measures the difference.
+        self.vault = vault
+        self.graph_depth = graph_depth
+        self.graph_weight = graph_weight
         # Lexical retrieval is opt-out rather than opt-in so the eval, the API
         # and the CLI all get the same retriever without each remembering to
         # enable it. use_keyword=False exists to measure the difference.
@@ -105,6 +126,50 @@ class HybridRetriever:
                 return None
             self._keyword_index = KeywordIndex(documents)
         return self._keyword_index
+
+    def expansion_titles(self, query: str, ranked: list[Document]) -> list[str]:
+        """Notes graph expansion searches, for a query and its fused ranking.
+
+        Seeds are the notes the query names (by title or alias) plus the note
+        of the top lore hit, which covers a question that describes an entity
+        without naming it. From those, lineage edges are followed out to
+        graph_depth. Empty when expansion is off or there is nothing to expand.
+        """
+        if self.vault is None or self.graph_depth < 1:
+            return []
+        seeds = self.vault.mentioned_in(query)
+        top_lore = next(
+            (
+                doc.metadata.get("title")
+                for doc in ranked
+                if doc.metadata.get("type", "lore") != "dialogue"
+                and doc.metadata.get("title")
+            ),
+            None,
+        )
+        if top_lore and top_lore not in seeds:
+            seeds.append(top_lore)
+        return self.vault.related(seeds, GRAPH_RELATIONS, depth=self.graph_depth)
+
+    def _graph_search(
+        self, query: str, ranked: list[Document], k: int, keyword_index
+    ) -> list[Document]:
+        """Dense + lexical search over only the lore notes expansion reaches."""
+        titles = set(self.expansion_titles(query, ranked))
+        if not titles:
+            return []
+
+        def in_expansion(metadata) -> bool:
+            return (
+                metadata.get("type", "lore") != "dialogue"
+                and metadata.get("title") in titles
+            )
+
+        dense = self.vs_manager.search(query, k=k * 3, filter=in_expansion)
+        if keyword_index is None:
+            return dense
+        lexical = keyword_index.search(query, k=k * 3, predicate=in_expansion)
+        return reciprocal_rank_fusion([dense, lexical], key=document_identity)
 
     def retrieve(
         self,
@@ -190,6 +255,43 @@ class HybridRetriever:
                 else:
                     lore_docs.append(doc)
 
+            # 1c. Graph expansion. "Who trained Maul's master?" names Maul, so
+            # every retriever ranks Maul's note first, while the answer sits in
+            # a note one or two lineage edges away that shares few words with
+            # the question. Search the notes along those edges in a scoped
+            # search of their own and fuse that ranking into the lore ranking,
+            # so a neighbour's chunk comes in only where it fits the question.
+            #
+            # Fused with the lore list alone, after the split. Fusing it into
+            # raw_results instead compared ranks in a lore-only list with ranks
+            # in a list that is half dialogue, and the eval's control cases
+            # ("Tell me about Darth Maul") lost the named note to its neighbours.
+            #
+            # The top direct lore hit is pinned first and only the places after
+            # it are re-ranked. A neighbour chunk the main search also found is
+            # in both rankings and gets both scores; that agreement is real
+            # signal on a multi-hop question ("trained by Darth Plagueis" is on
+            # the lineage path *and* close to the question), but unpinned it
+            # let Sidious's chunks outrank Maul's own note on "Tell me about
+            # Darth Maul". The eval's control cases measure exactly that.
+            graph_ranked = self._graph_search(query, lore_docs, k, keyword_index)
+            if graph_ranked and lore_docs:
+                for document in graph_ranked:
+                    origins.setdefault(document_identity(document), set()).add("graph")
+                pinned = document_identity(lore_docs[0])
+                lore_docs = [lore_docs[0]] + reciprocal_rank_fusion(
+                    [
+                        lore_docs[1:],
+                        [d for d in graph_ranked if document_identity(d) != pinned],
+                    ],
+                    key=document_identity,
+                    weights=[1.0, self.graph_weight],
+                )
+            elif graph_ranked:
+                for document in graph_ranked:
+                    origins.setdefault(document_identity(document), set()).add("graph")
+                lore_docs = graph_ranked
+
             # 2. Balance the results
             # We want a mix. Let's try to get k/2 from each if possible.
             target_lore = int(k * lore_weight)
@@ -236,11 +338,16 @@ class HybridRetriever:
         # Empty when fusion did not run, so the series simply stops rather than
         # reporting everything as dense-only and looking like a working system.
         if origins:
-            attribution = Counter(
-                "both" if len(origins.get(document_identity(doc), ())) > 1
-                else next(iter(origins.get(document_identity(doc), ("dense",))))
-                for doc in result
-            )
+            def attribute(doc: Document) -> str:
+                found = origins.get(document_identity(doc), set())
+                # "graph" only when the graph search alone reached it: a chunk
+                # the main search also returned would have been there anyway.
+                main = found - {"graph"}
+                if not main:
+                    return "graph" if found else "dense"
+                return "both" if len(main) > 1 else next(iter(main))
+
+            attribution = Counter(attribute(doc) for doc in result)
             for retriever, count in attribution.items():
                 metrics.RETRIEVAL_SOURCE.labels(
                     persona=persona_label, retriever=retriever

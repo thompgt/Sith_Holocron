@@ -66,11 +66,14 @@ class Matcher:
 
 #: Which half of the index a case depends on. Recorded because the two halves
 #: fail independently and for different reasons: the dialogue corpora are pinned
-#: submodules, while data/raw/lore.json is whatever the last scrape produced --
-#: Fandom rate-limits, so pages go missing without the scrape reporting failure.
+#: submodules, while lore comes from the vault/ notes -- committed, but only as
+#: complete as the last scrape and whatever has been edited by hand since.
 #: A runner can therefore say "5 lore cases skipped, no lore in the index"
 #: instead of scoring an absent corpus as a retrieval regression.
-CORPORA = ("lore", "dialogue", "mixed")
+#: "multihop" cases are lore questions whose answer sits in a note one or more
+#: master/apprentice links away from the note the query names. They measure
+#: graph expansion, and are broken out so they cannot hide inside the lore score.
+CORPORA = ("lore", "dialogue", "mixed", "multihop")
 
 
 @dataclass(frozen=True)

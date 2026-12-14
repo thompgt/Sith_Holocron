@@ -18,6 +18,7 @@ from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
+from src.vault import VAULT_DIR, load_vault
 
 # --- configuration ------------------------------------------------------
 
@@ -229,7 +230,12 @@ def build_engine() -> Engine:
 
     return Engine(
         pm=pm,
-        retriever=HybridRetriever(vs_manager, persona_manager=pm),
+        # The vault supplies the lineage edges graph expansion follows. A
+        # missing vault loads as empty, which turns expansion off rather than
+        # failing startup: the index alone still answers.
+        retriever=HybridRetriever(
+            vs_manager, persona_manager=pm, vault=load_vault(VAULT_DIR)
+        ),
         llm=GroqChatWrapper(),
         vs_manager=vs_manager,
     )
