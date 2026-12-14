@@ -8,7 +8,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from src.ingestion.pipeline import build_index, collect_documents
-from src.llm.gemini_wrapper import GeminiChatWrapper
+from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
@@ -23,11 +23,11 @@ class SithHolocronCLI:
         self.vs_manager = VectorStoreManager(persist_directory="data/vector_store")
 
         # Initialize LLM
-        api_key = os.getenv("GOOGLE_API_KEY")
+        api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
-            console.print("[bold red]ERROR:[/bold red] GOOGLE_API_KEY not found in environment.")
+            console.print("[bold red]ERROR:[/bold red] GROQ_API_KEY not found in environment.")
             sys.exit(1)
-        self.llm = GeminiChatWrapper(api_key=api_key)
+        self.llm = GroqChatWrapper(api_key=api_key)
 
         # Initialize Retriever
         if not self.vs_manager.load():

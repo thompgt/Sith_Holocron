@@ -50,12 +50,12 @@ jobs:
         run: ruff check .
 
       - name: Tests
-        # No live Gemini call happens in the suite -- the wrapper tests pass an
+        # No live Groq call happens in the suite -- the wrapper tests pass an
         # explicit mock key and the API tests use a stub LLM -- but
-        # ChatGoogleGenerativeAI wants *a* key at construction, so give it one
+        # GroqChatWrapper refuses to start without *a* key, so give it one
         # that is obviously not real.
         env:
-          GOOGLE_API_KEY: not-a-real-key-nothing-here-calls-gemini
+          GROQ_API_KEY: not-a-real-key-nothing-here-calls-groq
         run: pytest -q
 
   # The two jobs above prove the code runs. Neither proves that *retrieval*

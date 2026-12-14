@@ -4,25 +4,52 @@ from collections.abc import Generator
 
 from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 
 from src.observability import metrics
 
 load_dotenv()
 
-class GeminiChatWrapper:
+#: Groq's free tier allows far more daily requests on the 8B model, but the 70B
+#: one holds a character voice much better. Override with HOLOCRON_GROQ_MODEL.
+DEFAULT_MODEL = "llama-3.3-70b-versatile"
+
+#: Hard cap on generated tokens per answer. Groq meters tokens per minute and per
+#: day, so an unbounded answer spends quota that other requests need. A Sith
+#: Lord should be terse anyway.
+DEFAULT_MAX_OUTPUT_TOKENS = 400
+
+#: Seconds before an upstream call is abandoned, so a hung request cannot hold a
+#: concurrency slot open.
+DEFAULT_TIMEOUT_SECONDS = 30.0
+
+
+class GroqChatWrapper:
     def __init__(
         self,
         api_key: str | None = None,
-        model_name: str = "gemini-1.5-flash",
-        temperature: float = 0.7
+        model_name: str | None = None,
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
     ):
-        self.api_key = api_key or os.getenv("GOOGLE_API_KEY")
-        self.model_name = model_name
-        self.llm = ChatGoogleGenerativeAI(
-            model=model_name,
-            google_api_key=self.api_key,
-            temperature=temperature
+        self.api_key = api_key or os.getenv("GROQ_API_KEY")
+        if not self.api_key:
+            raise ValueError(
+                "GROQ_API_KEY is not set. Put it in .env (see README, 'Backend setup')."
+            )
+        self.model_name = model_name or os.getenv("HOLOCRON_GROQ_MODEL", DEFAULT_MODEL)
+        self.max_tokens = max_tokens or int(
+            os.getenv("HOLOCRON_MAX_OUTPUT_TOKENS", str(DEFAULT_MAX_OUTPUT_TOKENS))
+        )
+        self.llm = ChatGroq(
+            model=self.model_name,
+            api_key=self.api_key,
+            temperature=temperature,
+            max_tokens=self.max_tokens,
+            timeout=DEFAULT_TIMEOUT_SECONDS,
+            # One retry at most. The SDK backs off on 429 by default, which
+            # turns a quota problem into minutes of silently held requests.
+            max_retries=1,
         )
 
     def _prepare_messages(
@@ -32,7 +59,7 @@ class GeminiChatWrapper:
         context: str
     ) -> list[BaseMessage]:
         """
-        Prepares the message list for the Gemini model.
+        Prepares the message list for the model.
         """
         messages = [
             SystemMessage(content=system_prompt),

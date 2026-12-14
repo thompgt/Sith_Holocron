@@ -12,7 +12,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool
 
-from src.llm.gemini_wrapper import GeminiChatWrapper
+from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
 from src.retrieval.hybrid_retriever import HybridRetriever
@@ -24,7 +24,7 @@ from src.retrieval.vector_store import VectorStoreManager
 #: the Vite dev server this repo's frontend runs on.
 DEFAULT_ALLOWED_ORIGINS = "http://localhost:5180,http://127.0.0.1:5180"
 
-#: Longest accepted chat message. Every request is a paid Gemini call, so an
+#: Longest accepted chat message. Every request spends Groq quota, so an
 #: unbounded string is someone else's bill.
 MAX_MESSAGE_CHARS = 2000
 
@@ -46,7 +46,7 @@ class RateLimiter:
 
     In-process and therefore per-worker: with N uvicorn workers the effective
     limit is N times the configured one. It is a guard against a single client
-    draining the Gemini quota, not a distributed quota system -- that would need
+    draining the Groq quota, not a distributed quota system -- that would need
     shared state.
     """
 
@@ -92,7 +92,7 @@ class Engine:
 
     pm: PersonaManager
     retriever: HybridRetriever
-    llm: GeminiChatWrapper
+    llm: GroqChatWrapper
     vs_manager: VectorStoreManager
 
 
@@ -122,7 +122,7 @@ def build_engine() -> Engine:
     return Engine(
         pm=pm,
         retriever=HybridRetriever(vs_manager, persona_manager=pm),
-        llm=GeminiChatWrapper(),
+        llm=GroqChatWrapper(),
         vs_manager=vs_manager,
     )
 
@@ -280,7 +280,7 @@ async def chat(request: ChatRequest, http_request: Request):
             # FastAPI exception handler, no middleware, and nothing in
             # http_requests_total will ever record this as a failure — the
             # request looks like a clean 200 from the outside. A dead
-            # GOOGLE_API_KEY or a Gemini outage would show up as perfectly
+            # GROQ_API_KEY or a Groq outage would show up as perfectly
             # healthy traffic. Incrementing here is what makes the failure
             # visible, so keep the counter inside this block.
             completed = True

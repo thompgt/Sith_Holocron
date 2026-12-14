@@ -1,7 +1,7 @@
 """Corpus discovery and index building, with no CLI and no LLM attached.
 
 This logic lived inside SithHolocronCLI._bootstrap_data, which meant building an
-index required a TTY and a GOOGLE_API_KEY -- the CLI constructs the Gemini
+index required a TTY and a GROQ_API_KEY -- the CLI constructs the Groq
 wrapper and exits before it ever reaches indexing if the key is absent. Indexing
 touches neither. Anything that needs an index but not a conversation (the
 retrieval eval, a CI job, a rebuild after a re-scrape) had no way in.

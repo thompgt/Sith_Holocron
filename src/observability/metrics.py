@@ -10,7 +10,7 @@ and they answer different questions:
 
 * ``retrieval_*`` — is the hybrid retriever actually finding anything, and is the
   lore/dialogue rebalance doing what ``lore_weight`` claims?
-* ``llm_*`` / ``chat_*`` — is Gemini responding, how fast does the *first* token
+* ``llm_*`` / ``chat_*`` — is Groq responding, how fast does the *first* token
   arrive, and how long does the whole stream take?
 * ``index_*`` / ``personas_*`` — startup facts about the loaded FAISS index.
 
@@ -121,16 +121,16 @@ RETRIEVAL_ERRORS = Counter(
 
 
 # --------------------------------------------------------------------------- #
-# LLM — src/llm/gemini_wrapper.py
+# LLM — src/llm/groq_wrapper.py
 # --------------------------------------------------------------------------- #
 
 LLM_REQUESTS = Counter(
     "holocron_llm_requests_total",
-    "Calls into GeminiChatWrapper, by method and outcome.",
+    "Calls into GroqChatWrapper, by method and outcome.",
     ["model", "method", "outcome"],
 )
 
-# Gemini's stream yields content chunks, not tokens; the SDK does not surface a
+# The model's stream yields content chunks, not tokens; the SDK does not surface a
 # token count on the streaming path. Chunks (and characters below) are the honest
 # proxies available here — do not read them as billing tokens.
 LLM_STREAM_CHUNKS = Counter(
@@ -184,7 +184,7 @@ CHAT_REQUESTS = Counter(
 # exception and emits it as a `data: {"error": ...}` SSE frame with HTTP 200
 # already on the wire. FastAPI exception handlers never see chat failures, and
 # the instrumentator's http_requests_total records a 200. Without an explicit
-# counter incremented inside that except block, a total Gemini outage is
+# counter incremented inside that except block, a total Groq outage is
 # invisible in every HTTP-level metric.
 CHAT_ERRORS = Counter(
     "holocron_chat_errors_total",

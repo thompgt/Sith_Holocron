@@ -40,7 +40,7 @@ class RaisingRetriever:
 
 
 class StubLLM:
-    """Synchronous streaming generator, matching GeminiChatWrapper.stream_chat."""
+    """Synchronous streaming generator, matching GroqChatWrapper.stream_chat."""
 
     def __init__(self, chunks=("I ", "am ", "your father."), raise_after=None):
         self.chunks = chunks
@@ -51,7 +51,7 @@ class StubLLM:
         self.calls.append((system_prompt, message, context))
         for i, chunk in enumerate(self.chunks):
             if self.raise_after is not None and i == self.raise_after:
-                raise RuntimeError("gemini is down")
+                raise RuntimeError("groq is down")
             yield chunk
 
 
@@ -178,7 +178,7 @@ def test_midstream_failure_counts_error_despite_http_200(client_factory):
     assert response.status_code == 200
     frames = sse_frames(response.text)
     assert "[DONE]" not in frames
-    assert json.loads(frames[-1])["error"] == "gemini is down"
+    assert json.loads(frames[-1])["error"] == "groq is down"
 
     assert counter_value(
         metrics.CHAT_REQUESTS, persona="VADER", outcome="error"

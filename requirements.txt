@@ -16,7 +16,8 @@ sentence-transformers==5.5.1       # all-MiniLM-L6-v2 runs through this
 faiss-cpu==1.14.2
 
 # --- generation ----------------------------------------------------------
-langchain-google-genai==4.2.4      # gemini-1.5-flash
+langchain-groq==1.1.3              # llama-3.3-70b-versatile on Groq
+groq==0.37.1                       # SDK under langchain-groq; 1.x needs a newer langchain-core
 
 # --- API -----------------------------------------------------------------
 fastapi==0.136.3
@@ -46,7 +47,7 @@ httpx==0.28.1                      # TestClient, and ASGITransport in the API te
 
 # Deliberately absent, having been declared but never imported:
 #   langchain          - only the langchain-* split packages are used
-#   langchain-openai   - a whole second provider SDK; generation is Gemini-only
+#   langchain-openai   - a whole second provider SDK; generation is Groq-only
 #   sse-starlette      - the SSE frames in src/api/server.py are hand-rolled on
 #                        StreamingResponse
 #   tqdm               - arrives via sentence-transformers if anything wants it

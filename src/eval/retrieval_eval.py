@@ -9,7 +9,7 @@ That separation is the point. Every retrieval change worth making -- swapping th
 embedding model, moving the flat index to IVF/HNSW, adding BM25 alongside the
 dense search, changing chunk size or lore_weight -- trades recall for speed in
 some ratio, and without a number here you cannot tell a speedup from a
-regression. Nothing in this module calls Gemini, so it is cheap enough to run on
+regression. Nothing in this module calls the LLM, so it is cheap enough to run on
 every index rebuild.
 
 A case declares what *should* be retrieved as a list of matchers rather than a

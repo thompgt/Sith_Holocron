@@ -2,7 +2,7 @@
 
 The auditor previously lived at tests/persona_audit.py with no test_ functions
 in it, so pytest collected nothing from the file and it went unexercised. These
-drive it entirely through stubs -- no index, no Gemini call, no network.
+drive it entirely through stubs -- no index, no LLM call, no network.
 """
 
 import pytest
