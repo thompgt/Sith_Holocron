@@ -365,3 +365,105 @@ def test_no_persona_filter_means_no_scoped_search():
     docs = retriever.retrieve("faith", k=4)
 
     assert _speakers(docs) == {"TARKIN"}
+
+
+# ----------------------------------------------------------- graph expansion
+
+
+def _lore(title, text):
+    return Document(page_content=text, metadata={"type": "lore", "title": title})
+
+
+class LineageStore(DenseOnlyStore):
+    """The shape of a multi-hop question against a real index.
+
+    "Who trained Darth Maul's master?" ranks Maul's own note first. The chunk
+    that answers it -- Sidious's note saying who trained him -- is in the main
+    candidate pool, but last, below seven chunks of filler. Two dialogue lines
+    take the dialogue half of a k=4 result, leaving two lore places.
+    """
+
+    DIALOGUE = [
+        Document(page_content=f"Line {n}.", metadata={"type": "dialogue", "character": "HAN"})
+        for n in range(2)
+    ]
+    MAUL = [_lore("Maul", "Maul was a Zabrak."), _lore("Maul", "Maul fought on Naboo.")]
+    FILLER = [_lore("Tatooine", f"Tatooine fact {n}.") for n in range(7)]
+    ANSWER = _lore("Darth Sidious", "Sidious was trained by Darth Plagueis.")
+
+    def documents(self):
+        return [*self.DIALOGUE, *self.MAUL, *self.FILLER, self.ANSWER]
+
+
+@pytest.fixture
+def lineage_vault(tmp_path):
+    from src.vault import load_vault, render_note
+
+    notes = {
+        "Maul": {"title": "Maul", "type": "character", "masters": ["[[Darth Sidious]]"]},
+        "Darth Sidious": {"title": "Darth Sidious", "type": "character",
+                          "aliases": ["Palpatine"], "affiliation": ["[[Tatooine]]"]},
+        "Tatooine": {"title": "Tatooine", "type": "place"},
+    }
+    for title, meta in notes.items():
+        (tmp_path / f"{title}.md").write_text(render_note(meta, "Text."), encoding="utf-8")
+    return load_vault(tmp_path)
+
+
+def test_graph_expansion_lifts_a_lineage_neighbour_into_the_result(lineage_vault):
+    retriever = HybridRetriever(vector_store_manager=LineageStore(), vault=lineage_vault)
+
+    docs = retriever.retrieve("Who trained Darth Maul's master?", k=4)
+
+    assert LineageStore.ANSWER.page_content in [d.page_content for d in docs]
+
+
+def test_without_the_vault_the_neighbour_is_missed(lineage_vault):
+    """Pins that the test above measures expansion, not the store's order."""
+    for retriever in (
+        HybridRetriever(vector_store_manager=LineageStore()),
+        HybridRetriever(vector_store_manager=LineageStore(), vault=lineage_vault, graph_depth=0),
+    ):
+        docs = retriever.retrieve("Who trained Darth Maul's master?", k=4)
+        assert LineageStore.ANSWER.page_content not in [d.page_content for d in docs]
+
+
+def test_the_top_direct_lore_hit_keeps_first_place(lineage_vault):
+    """The eval's control cases: a question about Maul must still lead with Maul."""
+    retriever = HybridRetriever(vector_store_manager=LineageStore(), vault=lineage_vault)
+
+    docs = retriever.retrieve("Tell me about Darth Maul", k=4)
+
+    lore = [d for d in docs if d.metadata["type"] == "lore"]
+    assert lore[0].page_content == LineageStore.MAUL[0].page_content
+
+
+def test_expansion_follows_lineage_only_and_never_returns_the_seeds(lineage_vault):
+    retriever = HybridRetriever(vector_store_manager=LineageStore(), vault=lineage_vault)
+
+    # Seeds: Maul (named) and Maul again as the top lore hit. Sidious is one
+    # masters edge away; Tatooine is only an affiliation of Sidious.
+    assert retriever.expansion_titles("Darth Maul", [LineageStore.MAUL[0]]) == ["Darth Sidious"]
+    # An alias in the question is a seed too.
+    assert retriever.expansion_titles("Palpatine", []) == ["Maul"]
+
+
+def test_expansion_never_adds_dialogue(lineage_vault):
+    retriever = HybridRetriever(vector_store_manager=LineageStore(), vault=lineage_vault)
+
+    docs = retriever.retrieve("Who trained Darth Maul's master?", k=4)
+
+    dialogue = [d for d in docs if d.metadata["type"] == "dialogue"]
+    assert {d.page_content for d in dialogue} <= {d.page_content for d in LineageStore.DIALOGUE}
+    assert len(dialogue) == 2
+
+
+def test_weighted_rrf_scales_each_lists_contribution():
+    from src.retrieval.hybrid_retriever import document_identity, reciprocal_rank_fusion
+
+    a, b = _lore("A", "a"), _lore("B", "b")
+    # With the second list weighted to nothing, its vote for b changes nothing.
+    fused = reciprocal_rank_fusion([[a, b], [b]], key=document_identity, weights=[1.0, 0.0])
+    assert [d.page_content for d in fused] == ["a", "b"]
+    fused = reciprocal_rank_fusion([[a, b], [b]], key=document_identity, weights=[1.0, 1.0])
+    assert [d.page_content for d in fused] == ["b", "a"]
