@@ -40,7 +40,7 @@
       "id": "lore-rule-of-two-apprentice",
       "query": "Must the Sith apprentice kill their master?",
       "corpus": "lore",
-      "expect": [{ "title": "Rule of Two", "phrase": "kill the master" }],
+      "expect": [{ "title": "Rule of Two", "phrase": "kill the Sith Master" }],
       "note": "The answer lives in a later chunk of the article than the Bane sentence, so this and the case above should hit different chunks."
     },
     {
