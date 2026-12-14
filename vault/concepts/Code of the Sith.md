@@ -15,4 +15,11 @@ The Code of the Sith, also known as Qotsisajak, was a mantra that expressed the 
 
 ## The Code
 
+> Peace is a lie. There is only Passion.
+> Through Passion, I gain Strength.
+> Through Strength, I gain Power.
+> Through Power, I gain Victory.
+> Through Victory my chains are Broken.
+> The Force shall free me.
+
 In some versions of the Code, the initial line "Peace is a lie" was repeated after "The Force shall free me."

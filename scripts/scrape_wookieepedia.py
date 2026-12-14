@@ -241,7 +241,7 @@ def html_to_note(
     root = soup.select_one("div.mw-parser-output") or soup
     blocks: list[str] = []
     size = 0
-    for node in root.find_all(["p", "h2", "h3"], recursive=False):
+    for node in root.find_all(["p", "h2", "h3", "div", "ul", "ol", "blockquote"], recursive=False):
         if node.name in ("h2", "h3"):
             heading = _clean(node.get_text().replace("[]", "").replace("[edit]", ""))
             if heading.casefold().startswith(STOP_SECTIONS):
@@ -249,10 +249,22 @@ def html_to_note(
             if heading.casefold() == "contents":
                 continue
             block = ("## " if node.name == "h2" else "### ") + heading
+        elif node.name in ("ul", "ol"):
+            items = [_clean(_inline(li, link_map)) for li in node.find_all("li", recursive=False)]
+            block = "\n".join(f"- {item}" for item in items if item)
+        elif node.name == "blockquote" or "poem" in (node.get("class") or []):
+            # Poems carry mantras such as the Code of the Sith, one line per
+            # <br>. Keep the line breaks, as a Markdown quote.
+            for br in node.find_all("br"):
+                br.replace_with("\n")
+            lines = [_clean(line) for line in _inline(node, link_map).split("\n")]
+            block = "\n".join(f"> {line}" for line in lines if line)
+        elif node.name == "div":
+            continue  # infobox wrappers, tables of contents, galleries, navboxes
         else:
             block = _clean(_inline(node, link_map))
-            if not block:
-                continue
+        if not block:
+            continue
         if size + len(block) > max_chars and size:
             break
         blocks.append(block)

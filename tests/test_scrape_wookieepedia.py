@@ -88,3 +88,24 @@ def test_aliases_put_the_seed_name_first_and_drop_noise():
 
 def test_filenames_are_safe_on_windows():
     assert note_filename('What is "Order 66"?') == "What is -Order 66--.md"
+
+
+POEM_PAGE = """
+<div class="mw-parser-output">
+  <p>The Code was a mantra of the <a title="Sith">Sith</a>.</p>
+  <h2>The Code[]</h2>
+  <div class="poem">Peace is a lie. There is only Passion.<br>Through Passion, I gain Strength.<br></div>
+  <ul><li>Taught by <a title="Palpatine">Sidious</a></li><li>Recited by acolytes</li></ul>
+  <div class="toc">Contents 1 The Code</div>
+  <h2>Appearances[]</h2>
+  <ul><li>Some comic (First appearance)</li></ul>
+</div>
+"""
+
+
+def test_poems_and_lists_are_kept_but_navigation_is_not():
+    _, body = html_to_note("Code of the Sith", POEM_PAGE, "concept", [], LINK_MAP)
+    assert "> Peace is a lie. There is only Passion.\n> Through Passion, I gain Strength." in body
+    assert "- Taught by [[Darth Sidious|Sidious]]\n- Recited by acolytes" in body
+    assert "Contents" not in body
+    assert "Some comic" not in body
