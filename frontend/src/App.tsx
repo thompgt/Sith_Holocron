@@ -65,6 +65,18 @@ export default function App() {
         body: JSON.stringify({ message: input, persona: selectedPersona })
       });
 
+      if (!response.ok) {
+        // 429s and validation errors come back as JSON, not an SSE stream.
+        let detail = `The Holocron refused (${response.status}).`;
+        try {
+          const body = await response.json();
+          if (typeof body.detail === 'string') detail = body.detail;
+          else if (response.status === 422) detail = 'That question is too long for the Holocron.';
+        } catch { /* keep the generic message */ }
+        setMessages(prev => [...prev, { role: 'assistant', content: `⚠ ${detail}` }]);
+        return;
+      }
+
       if (!response.body) throw new Error('No body');
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -85,15 +97,15 @@ export default function App() {
             if (dataStr === '[DONE]') break;
             try {
               const data = JSON.parse(dataStr);
-              if (data.content) {
-                assistantMsg += data.content;
+              if (data.content || data.error) {
+                assistantMsg += data.content ?? `⚠ ${data.error}`;
                 setMessages(prev => {
                   const updated = [...prev];
                   updated[updated.length - 1].content = assistantMsg;
                   return updated;
                 });
               }
-            } catch (e) { /* ignore parse errors */ }
+            } catch { /* ignore parse errors */ }
           }
         }
       }
@@ -203,6 +215,7 @@ export default function App() {
           <div className="relative group">
             <input
               type="text"
+              maxLength={500}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
