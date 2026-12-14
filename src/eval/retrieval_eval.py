@@ -70,7 +70,10 @@ class Matcher:
 #: complete as the last scrape and whatever has been edited by hand since.
 #: A runner can therefore say "5 lore cases skipped, no lore in the index"
 #: instead of scoring an absent corpus as a retrieval regression.
-CORPORA = ("lore", "dialogue", "mixed")
+#: "multihop" cases are lore questions whose answer sits in a note one or more
+#: master/apprentice links away from the note the query names. They measure
+#: graph expansion, and are broken out so they cannot hide inside the lore score.
+CORPORA = ("lore", "dialogue", "mixed", "multihop")
 
 
 @dataclass(frozen=True)

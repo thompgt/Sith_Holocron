@@ -505,7 +505,9 @@ python scripts/build_index.py          # or --require-dialogue to refuse a lore-
 python scripts/run_retrieval_eval.py
 ```
 
-The current scores, over an index of 3,728 chunks (1,768 lore from the 47 vault notes, 1,960 dialogue):
+The scores of the original ten cases, over an index of 3,728 chunks (1,768 lore from the 47 vault notes, 1,960
+dialogue). These are unchanged by graph expansion. The multihop and control cases added with it, and their
+numbers, are in §10:
 
 ```
 case                               hit   recall  rank  missed
@@ -646,6 +648,66 @@ predicate, so `fetch_k` has to be large enough that `k` survive. For a persona h
 default `fetch_k=20` returns nothing, so `VectorStoreManager.search` scans the whole index when a filter is
 given. That is honest at 1,908 chunks and it is the first thing that has to change past a few hundred thousand
 — at that size the persona filter belongs in the index, not after it.
+
+### 10. Graph expansion: following master and apprentice links
+
+*"Who trained the Sith Lord who trained Palpatine?"* names Palpatine, so every retriever ranks Darth Sidious's
+note first. The answer (Darth Tenebrous) is in Darth Plagueis's note, which shares almost no words with the
+question. Retrieval that only measures similarity to the question cannot make that hop. The vault records it
+in its `masters` / `apprentices` frontmatter.
+
+When `HybridRetriever` is given the vault (the API and CLI both give it one), lore retrieval does this:
+
+1. **Seeds.** The notes the question names by title or alias (`Vault.mentioned_in`), plus the note of the top
+   lore hit, which covers a question that describes someone without naming them.
+2. **Hops.** It follows master and apprentice links, in either direction, out to `graph_depth=2`
+   (`Vault.related`). Affiliation links are left out on purpose: they point at hubs such as *Sith* and
+   *Galactic Empire* that link to half the vault, so following them makes the search wider without aiming it.
+3. **Scoped search.** It runs a dense + BM25 search over only the notes those hops reach, the same pattern as
+   the persona-scoped search in §9.
+4. **Fusion.** It fuses that ranking into the lore ranking with weighted RRF (`graph_weight=1.0`), keeping
+   the top direct lore hit in first place.
+
+The eval has two new kinds of case. Five `multihop` cases have answers one or two lineage links from the note the
+question names. Three `lore-control-*` cases ask a plain question about a character with many lineage links
+(*"Tell me about Darth Maul"*), where expansion must not crowd out the character's own note.
+
+| | lore (incl. controls) | multihop | all 18 cases |
+| --- | --- | --- | --- |
+| k=4, no expansion (`--graph-depth 0`) | 0.875 | 0.200 | 0.611 |
+| k=4, with expansion | 0.875 | **0.400** | **0.667** |
+| k=8, no expansion | 1.000 | 0.400 | 0.778 |
+| k=8, with expansion | 1.000 | **1.000** | **0.944** |
+
+Hit rate throughout. Dialogue and mixed cases are identical with and without expansion. No case that hit before
+misses after.
+
+The control cases changed the design twice:
+
+- **First version: graph ranking fused into the whole candidate list.** That list is half dialogue, so a
+  lore-only graph ranking was competing against dialogue ranks. All three controls failed: *"Tell me about
+  Darth Maul"* came back with Sidious's note and not Maul's. The graph ranking now fuses with the lore ranking
+  only.
+- **Second version: double counting.** Both searches read the same index, so a Sidious chunk that the main
+  search had already found also came first in the graph ranking. RRF scored that as two retrievers agreeing,
+  and the controls still failed. Dropping such chunks from the graph ranking fixed the controls but cut
+  multihop back to 0.4 at k=8. The agreement was real signal: a chunk that matches the question *and* sits on
+  the lineage path is usually the answer. The rule that keeps both is to put the top direct lore hit first and
+  let the graph re-rank only the places after it.
+
+At the app's k=4, lore gets two places in the context, so expansion can add at most one chunk. That is why
+multihop stops at 0.4 there. *"What species was the master of Darth Vader's Sith Master?"* reaches Plagueis's
+note, but not the chunk that says *Muun*. Raising k, or giving lore more places when the question names no
+persona, would buy the rest, at the cost of tokens on every answer. The eval shows what that would gain; it is
+a separate decision from this change.
+
+```bash
+python scripts/run_retrieval_eval.py                    # with expansion (default)
+python scripts/run_retrieval_eval.py --graph-depth 0    # without, for comparison
+python scripts/run_retrieval_eval.py --k 8 --graph-weight 1.5
+```
+
+On the Grafana source panel, chunks that only the graph search reached appear as `retriever="graph"`.
 
 ### Other commands
 
