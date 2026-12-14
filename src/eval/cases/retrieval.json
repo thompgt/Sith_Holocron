@@ -1,14 +1,15 @@
 {
   "_comment": [
     "Frozen retrieval cases. Every expectation here was checked against the",
-    "corpora actually in the repo -- the three lore pages in data/raw/lore.json",
-    "and the Episode IV dialogue file from the star-wars-scripts submodule --",
+    "corpora actually in the repo -- the lore notes in vault/ (seeded from the",
+    "three pages of the old data/raw/lore.json) and the Episode IV dialogue file",
+    "from the star-wars-scripts submodule --",
     "so a failure means retrieval changed, not that the case was aspirational.",
     "",
-    "corpus: 'lore' cases need data/raw/lore.json to still contain that page.",
-    "The scraper is rate-limited by Fandom and the current lore.json holds only",
-    "3 of the 8 pages it requests, so scripts/run_retrieval_eval.py reports",
-    "these separately instead of scoring a missing page as a retrieval miss.",
+    "corpus: 'lore' cases need vault/ to still contain that note. Their pages",
+    "are pinned in scripts/vault_seeds.yml and checked by",
+    "tests/test_vault_content.py; scripts/run_retrieval_eval.py still reports",
+    "them separately instead of scoring a missing note as a retrieval miss.",
     "",
     "Add a case whenever a retrieval bug is fixed. That is the whole point: the",
     "suite grows into a record of what this system has gotten wrong before."

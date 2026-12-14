@@ -64,9 +64,10 @@ jobs:
   # embeddings over real data, so it is also the only one that would notice an
   # upstream corpus disappearing or a chunking change tanking recall.
   #
-  # Non-blocking on purpose. Recall over a 3-page lore corpus is not a number
-  # worth failing a build on yet -- promote it to a gate by dropping
-  # continue-on-error and passing --min-hit-rate once the corpus is complete.
+  # Non-blocking on purpose. The lore vault is 47 notes and the case set is
+  # small, so recall is not a number worth failing a build on yet -- promote it
+  # to a gate by dropping continue-on-error and passing --min-hit-rate once the
+  # case set has grown with the vault.
   retrieval-eval:
     name: retrieval eval (report only)
     runs-on: ubuntu-latest
