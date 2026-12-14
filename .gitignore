@@ -5,6 +5,9 @@ __pycache__/
 
 # Environments
 .env
+# Any other env-style file (.env.txt, .env.local, ...) except the template.
+.env.*
+!.env.example
 .venv
 env/
 venv/
