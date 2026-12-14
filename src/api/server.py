@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import threading
 import time
@@ -12,7 +13,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool
 
-from src.llm.gemini_wrapper import GeminiChatWrapper
+from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
 from src.retrieval.hybrid_retriever import HybridRetriever
@@ -24,13 +25,35 @@ from src.retrieval.vector_store import VectorStoreManager
 #: the Vite dev server this repo's frontend runs on.
 DEFAULT_ALLOWED_ORIGINS = "http://localhost:5180,http://127.0.0.1:5180"
 
-#: Longest accepted chat message. Every request is a paid Gemini call, so an
-#: unbounded string is someone else's bill.
-MAX_MESSAGE_CHARS = 2000
+#: Longest accepted chat message. Every request spends Groq quota, and the
+#: retrieved context already makes each prompt ~1,500 tokens, so a question
+#: does not need to be an essay.
+MAX_MESSAGE_CHARS = int(os.getenv("HOLOCRON_MAX_MESSAGE_CHARS", "500"))
 
-#: Per-IP fixed-window rate limit on the chat endpoint.
-RATE_LIMIT_REQUESTS = int(os.getenv("HOLOCRON_RATE_LIMIT_REQUESTS", "20"))
+# Rate limits. The binding constraint on Groq's free tier is tokens, not
+# requests: openai/gpt-oss-120b allows roughly 8k tokens a minute and 200k a
+# day (see console.groq.com/settings/limits for your account), and one answer
+# here costs ~1,500-2,000 (context + 400-token cap). That is about 4 answers a
+# minute for the *whole app*, so the global minute limit sits at that and the
+# daily and per-visitor limits are well inside the rest. Every value is
+# overridable; 0 disables a limit.
+
+#: Per-IP limit per short window.
+RATE_LIMIT_REQUESTS = int(os.getenv("HOLOCRON_RATE_LIMIT_REQUESTS", "3"))
 RATE_LIMIT_WINDOW_SECONDS = float(os.getenv("HOLOCRON_RATE_LIMIT_WINDOW", "60"))
+
+#: Per-IP limit per day.
+IP_DAILY_LIMIT = int(os.getenv("HOLOCRON_IP_DAILY_LIMIT", "20"))
+
+#: Whole-app limits, shared by every caller.
+GLOBAL_MINUTE_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_MINUTE_LIMIT", "4"))
+GLOBAL_DAILY_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_DAILY_LIMIT", "40"))
+
+#: Answers being generated at once. Each holds a Groq stream open.
+MAX_CONCURRENT_CHATS = int(os.getenv("HOLOCRON_MAX_CONCURRENT_CHATS", "2"))
+
+DAY_SECONDS = 24 * 60 * 60.0
+GLOBAL_KEY = "*"
 
 
 def allowed_origins() -> list[str]:
@@ -46,7 +69,7 @@ class RateLimiter:
 
     In-process and therefore per-worker: with N uvicorn workers the effective
     limit is N times the configured one. It is a guard against a single client
-    draining the Gemini quota, not a distributed quota system -- that would need
+    draining the Groq quota, not a distributed quota system -- that would need
     shared state.
     """
 
@@ -79,8 +102,93 @@ class RateLimiter:
                 }
             return True
 
+    def retry_after(self, key: str, now: float | None = None) -> int:
+        """Whole seconds until ``key``'s current window resets (at least 1)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            window_start, _ = self._windows.get(key, (now, 0))
+        return max(1, math.ceil(self.window_seconds - (now - window_start)))
+
+
+class ConcurrencyGate:
+    """At most ``limit`` chats generating at once.
+
+    Slots are leases that expire after ``lease_seconds``. The slot is released
+    in the SSE generator's ``finally``, but if a client disconnects before the
+    generator first runs that ``finally`` never executes; the lease expiry
+    stops a leaked slot from locking the endpoint forever.
+    """
+
+    def __init__(self, limit: int, lease_seconds: float = 60.0):
+        self.limit = limit
+        self.lease_seconds = lease_seconds
+        self._lock = threading.Lock()
+        self._leases: dict[int, float] = {}
+        self._next = 0
+
+    def acquire(self, now: float | None = None) -> int | None:
+        """Take a slot. Returns a token to release, or None when full."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            self._leases = {
+                t: start for t, start in self._leases.items()
+                if now - start < self.lease_seconds
+            }
+            if self.limit > 0 and len(self._leases) >= self.limit:
+                return None
+            self._next += 1
+            self._leases[self._next] = now
+            return self._next
+
+    def release(self, token: int | None) -> None:
+        if token is None:
+            return
+        with self._lock:
+            self._leases.pop(token, None)
+
 
 rate_limiter = RateLimiter(RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS)
+ip_daily_limiter = RateLimiter(IP_DAILY_LIMIT, DAY_SECONDS)
+global_minute_limiter = RateLimiter(GLOBAL_MINUTE_LIMIT, 60.0)
+global_daily_limiter = RateLimiter(GLOBAL_DAILY_LIMIT, DAY_SECONDS)
+concurrency_gate = ConcurrencyGate(MAX_CONCURRENT_CHATS)
+
+
+def _too_many(detail: str, retry_after: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=detail,
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def enforce_rate_limits(client_key: str) -> None:
+    """Raise 429 if any limit is exceeded, checking the narrowest first.
+
+    Each check records the request as it passes, so a request refused by a
+    later (global) check has still used up the caller's own allowance. That is
+    deliberate: it errs strict, which is the point.
+    """
+    if not rate_limiter.check(client_key):
+        raise _too_many(
+            "Too many requests. The dark side rewards patience.",
+            rate_limiter.retry_after(client_key),
+        )
+    if not ip_daily_limiter.check(client_key):
+        raise _too_many(
+            "You have reached today's limit. Return tomorrow.",
+            ip_daily_limiter.retry_after(client_key),
+        )
+    if not global_minute_limiter.check(GLOBAL_KEY):
+        raise _too_many(
+            "The Holocron is busy. Try again in a minute.",
+            global_minute_limiter.retry_after(GLOBAL_KEY),
+        )
+    if not global_daily_limiter.check(GLOBAL_KEY):
+        raise _too_many(
+            "The Holocron has spent its power for today. Return tomorrow.",
+            global_daily_limiter.retry_after(GLOBAL_KEY),
+        )
 
 
 # --- RAG engine ---------------------------------------------------------
@@ -92,7 +200,7 @@ class Engine:
 
     pm: PersonaManager
     retriever: HybridRetriever
-    llm: GeminiChatWrapper
+    llm: GroqChatWrapper
     vs_manager: VectorStoreManager
 
 
@@ -122,7 +230,7 @@ def build_engine() -> Engine:
     return Engine(
         pm=pm,
         retriever=HybridRetriever(vs_manager, persona_manager=pm),
-        llm=GeminiChatWrapper(),
+        llm=GroqChatWrapper(),
         vs_manager=vs_manager,
     )
 
@@ -207,17 +315,24 @@ async def get_personas():
     ]
 
 
+def client_error_message(error: Exception) -> str:
+    """What the browser is told when generation fails mid-stream."""
+    # groq.RateLimitError, matched by name so this module does not import the
+    # SDK. It means the shared Groq quota is spent, not that the app is broken.
+    if type(error).__name__ == "RateLimitError":
+        return "The Holocron's power is exhausted for now. Try again later."
+    return str(error)
+
+
 @app.post("/api/chat")
 async def chat(request: ChatRequest, http_request: Request):
     active = require_engine()
 
     client_key = http_request.client.host if http_request.client else "unknown"
-    if not rate_limiter.check(client_key):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many requests. The dark side rewards patience.",
-            headers={"Retry-After": str(int(RATE_LIMIT_WINDOW_SECONDS))},
-        )
+    enforce_rate_limits(client_key)
+    slot = concurrency_gate.acquire()
+    if slot is None:
+        raise _too_many("The Holocron is answering others. Try again shortly.", 5)
 
     # Bounded label value; the raw request.persona is caller-controlled.
     persona_label = metrics.normalize_persona(request.persona)
@@ -241,6 +356,7 @@ async def chat(request: ChatRequest, http_request: Request):
         metrics.CHAT_STREAM_DURATION.labels(
             persona=persona_label, outcome="error"
         ).observe(time.perf_counter() - request_start)
+        concurrency_gate.release(slot)
         raise
 
     async def event_generator():
@@ -280,7 +396,7 @@ async def chat(request: ChatRequest, http_request: Request):
             # FastAPI exception handler, no middleware, and nothing in
             # http_requests_total will ever record this as a failure — the
             # request looks like a clean 200 from the outside. A dead
-            # GOOGLE_API_KEY or a Gemini outage would show up as perfectly
+            # GROQ_API_KEY or a Groq outage would show up as perfectly
             # healthy traffic. Incrementing here is what makes the failure
             # visible, so keep the counter inside this block.
             completed = True
@@ -291,8 +407,9 @@ async def chat(request: ChatRequest, http_request: Request):
             metrics.CHAT_STREAM_DURATION.labels(
                 persona=persona_label, outcome="error"
             ).observe(time.perf_counter() - request_start)
-            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'error': client_error_message(e)})}\n\n"
         finally:
+            concurrency_gate.release(slot)
             # Starlette throws GeneratorExit/CancelledError into the generator
             # when the client hangs up mid-stream. Neither reaches the except
             # above (GeneratorExit is a BaseException), so the request would

@@ -9,7 +9,7 @@ That separation is the point. Every retrieval change worth making -- swapping th
 embedding model, moving the flat index to IVF/HNSW, adding BM25 alongside the
 dense search, changing chunk size or lore_weight -- trades recall for speed in
 some ratio, and without a number here you cannot tell a speedup from a
-regression. Nothing in this module calls Gemini, so it is cheap enough to run on
+regression. Nothing in this module calls the LLM, so it is cheap enough to run on
 every index rebuild.
 
 A case declares what *should* be retrieved as a list of matchers rather than a
@@ -66,8 +66,8 @@ class Matcher:
 
 #: Which half of the index a case depends on. Recorded because the two halves
 #: fail independently and for different reasons: the dialogue corpora are pinned
-#: submodules, while data/raw/lore.json is whatever the last scrape produced --
-#: Fandom rate-limits, so pages go missing without the scrape reporting failure.
+#: submodules, while lore comes from the vault/ notes -- committed, but only as
+#: complete as the last scrape and whatever has been edited by hand since.
 #: A runner can therefore say "5 lore cases skipped, no lore in the index"
 #: instead of scoring an absent corpus as a retrieval regression.
 CORPORA = ("lore", "dialogue", "mixed")

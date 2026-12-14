@@ -792,7 +792,7 @@
     {
       "type": "row",
       "id": 103,
-      "title": "Gemini",
+      "title": "LLM (Groq)",
       "gridPos": {
         "h": 1,
         "w": 24,

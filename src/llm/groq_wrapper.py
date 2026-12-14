@@ -4,25 +4,67 @@ from collections.abc import Generator
 
 from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 
 from src.observability import metrics
 
 load_dotenv()
 
-class GeminiChatWrapper:
+#: Groq retired its Llama chat models; gpt-oss-120b is the strongest chat model
+#: it serves and holds a character voice well. Override with HOLOCRON_GROQ_MODEL
+#: (e.g. openai/gpt-oss-20b for more headroom, or qwen/qwen3.8-27b).
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+#: gpt-oss reasons before it answers, and those tokens count against
+#: max_tokens and the quota. "low" spends ~10-20 on a short question; at the
+#: default "medium" a 400-token cap can be used up before the answer starts.
+#: Set HOLOCRON_REASONING_EFFORT to an empty string to send none.
+DEFAULT_REASONING_EFFORT = "low"
+
+#: Hard cap on generated tokens per answer. Groq meters tokens per minute and per
+#: day, so an unbounded answer spends quota that other requests need. A Sith
+#: Lord should be terse anyway.
+DEFAULT_MAX_OUTPUT_TOKENS = 400
+
+#: Seconds before an upstream call is abandoned, so a hung request cannot hold a
+#: concurrency slot open.
+DEFAULT_TIMEOUT_SECONDS = 30.0
+
+
+class GroqChatWrapper:
     def __init__(
         self,
         api_key: str | None = None,
-        model_name: str = "gemini-1.5-flash",
-        temperature: float = 0.7
+        model_name: str | None = None,
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
     ):
-        self.api_key = api_key or os.getenv("GOOGLE_API_KEY")
-        self.model_name = model_name
-        self.llm = ChatGoogleGenerativeAI(
-            model=model_name,
-            google_api_key=self.api_key,
-            temperature=temperature
+        self.api_key = api_key or os.getenv("GROQ_API_KEY")
+        if not self.api_key:
+            raise ValueError(
+                "GROQ_API_KEY is not set. Put it in .env (see README, 'Backend setup')."
+            )
+        self.model_name = model_name or os.getenv("HOLOCRON_GROQ_MODEL", DEFAULT_MODEL)
+        self.max_tokens = max_tokens or int(
+            os.getenv("HOLOCRON_MAX_OUTPUT_TOKENS", str(DEFAULT_MAX_OUTPUT_TOKENS))
+        )
+        self.reasoning_effort = os.getenv(
+            "HOLOCRON_REASONING_EFFORT", DEFAULT_REASONING_EFFORT
+        )
+        extra = {}
+        # Only gpt-oss takes reasoning_effort; other models reject the field.
+        if self.reasoning_effort and self.model_name.startswith("openai/gpt-oss"):
+            extra["reasoning_effort"] = self.reasoning_effort
+        self.llm = ChatGroq(
+            model=self.model_name,
+            api_key=self.api_key,
+            temperature=temperature,
+            max_tokens=self.max_tokens,
+            timeout=DEFAULT_TIMEOUT_SECONDS,
+            # One retry at most. The SDK backs off on 429 by default, which
+            # turns a quota problem into minutes of silently held requests.
+            max_retries=1,
+            **extra,
         )
 
     def _prepare_messages(
@@ -32,7 +74,7 @@ class GeminiChatWrapper:
         context: str
     ) -> list[BaseMessage]:
         """
-        Prepares the message list for the Gemini model.
+        Prepares the message list for the model.
         """
         messages = [
             SystemMessage(content=system_prompt),

@@ -3,7 +3,7 @@
 This lived at tests/persona_audit.py, where it was neither a test nor reachable:
 pytest only collects files matching test_*.py, so the module was never imported
 by anything and its one bug sat undetected. It is library code -- a harness you
-call with a live Gemini wrapper -- so it belongs under src/. The unit tests for
+call with a live LLM wrapper -- so it belongs under src/. The unit tests for
 it are in tests/test_persona_auditor.py.
 """
 
@@ -21,8 +21,8 @@ class PersonaAuditor:
     #: error string, or a truncated stream -- rather than something to grade.
     MIN_SUBSTANTIVE_CHARS = 40
 
-    def __init__(self, gemini_wrapper, retriever, persona_manager):
-        self.llm = gemini_wrapper
+    def __init__(self, llm_wrapper, retriever, persona_manager):
+        self.llm = llm_wrapper
         self.retriever = retriever
         self.pm = persona_manager
 

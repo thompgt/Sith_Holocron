@@ -1,7 +1,7 @@
 """Corpus discovery and index building, with no CLI and no LLM attached.
 
 This logic lived inside SithHolocronCLI._bootstrap_data, which meant building an
-index required a TTY and a GOOGLE_API_KEY -- the CLI constructs the Gemini
+index required a TTY and a GROQ_API_KEY -- the CLI constructs the Groq
 wrapper and exits before it ever reaches indexing if the key is absent. Indexing
 touches neither. Anything that needs an index but not a conversation (the
 retrieval eval, a CI job, a rebuild after a re-scrape) had no way in.
@@ -20,11 +20,12 @@ from langchain_core.documents import Document
 from src.ingestion.lore_processor import LoreProcessor
 from src.ingestion.script_parser import ScriptParser
 from src.retrieval.vector_store import VectorStoreManager
+from src.vault import VAULT_DIR, load_vault
 
-#: Scraped by scripts/scrape_wookieepedia.py. Tracked in the repo, so normally
-#: present -- but it holds whatever the last successful scrape produced, and
-#: Fandom rate-limits, so it is routinely a subset of the pages requested.
-LORE_PATH = "data/raw/lore.json"
+#: The lore vault: linked Markdown notes written by
+#: scripts/scrape_wookieepedia.py and editable by hand (see vault/README.md).
+#: Tracked in the repo, and checked by tests/test_vault_content.py.
+LORE_VAULT_DIR = VAULT_DIR
 
 #: Third-party screenplay corpora, fetched by scripts/fetch_corpora.py. Absent
 #: these the index is lore-only and every persona's dialogue half is empty.
@@ -58,7 +59,7 @@ class CorpusReport:
 
 
 def collect_documents(
-    lore_path: str = LORE_PATH,
+    vault_dir: str = LORE_VAULT_DIR,
     ot_script_path: str = OT_SCRIPT_PATH,
     prequel_csv_path: str = PREQUEL_CSV_PATH,
 ) -> CorpusReport:
@@ -73,10 +74,10 @@ def collect_documents(
     lore_processor = LoreProcessor()
     script_parser = ScriptParser()
 
-    if os.path.exists(lore_path):
-        report.documents.extend(lore_processor.process_file(lore_path))
+    if load_vault(vault_dir).notes:
+        report.documents.extend(lore_processor.process_vault(vault_dir))
     else:
-        report.missing.append(lore_path)
+        report.missing.append(vault_dir)
 
     if os.path.exists(ot_script_path):
         report.documents.extend(script_parser.parse_tab_txt(ot_script_path))

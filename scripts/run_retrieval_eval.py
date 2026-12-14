@@ -4,7 +4,7 @@
     python scripts/run_retrieval_eval.py --k 8 --json data/eval/latest.json
     python scripts/run_retrieval_eval.py --min-hit-rate 0.8 --min-mrr 0.5
 
-No Gemini call happens here, so no API key is needed -- only a built index
+No LLM call happens here, so no API key is needed -- only a built index
 (python -m src.main builds one on first run). The scoring logic itself is unit
 tested in tests/test_retrieval_eval.py against a stub retriever; this script is
 the part that needs real embeddings and is therefore not in CI.

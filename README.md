@@ -5,7 +5,7 @@
 ![RAG](https://img.shields.io/badge/RAG-5A4FCF?style=for-the-badge&logo=llamaindex&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
 ![FAISS](https://img.shields.io/badge/FAISS-0668E1?style=for-the-badge)
-![Google Gemini](https://img.shields.io/badge/Google_Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-F55036?style=for-the-badge&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=prometheus&logoColor=white)
@@ -95,7 +95,7 @@ with domain metrics recorded inside the SSE generator where it is the only signa
 
 | Role | Model | Where |
 | --- | --- | --- |
-| **Generation (LLM)** | Google Gemini `gemini-1.5-flash`, temperature 0.7, via `langchain-google-genai`'s `ChatGoogleGenerativeAI`; streaming and non-streaming paths | `src/llm/gemini_wrapper.py` |
+| **Generation (LLM)** | `openai/gpt-oss-120b` on Groq, temperature 0.7, low reasoning effort, 400-token answer cap, via `langchain-groq`'s `ChatGroq`; streaming and non-streaming paths | `src/llm/groq_wrapper.py` |
 | **Embeddings** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim) run locally through `langchain-huggingface` | `src/retrieval/vector_store.py` |
 | **Vector index** | FAISS flat index, persisted as `sith_holocron_index.faiss` + `.pkl` | `data/vector_store/` |
 
@@ -124,7 +124,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/retrieval/hybrid_retriever.py` | Fuses dense and lexical hits with RRF, balances lore vs. character dialogue, and applies the persona filter. |
 | `src/retrieval/keyword_index.py` | In-memory BM25 over the same documents as the dense index, for the proper nouns embeddings miss. |
 | `src/llm/persona_manager.py` | Persona definitions, system-prompt templates, and context formatting. |
-| `src/llm/gemini_wrapper.py` | Gemini chat wrapper with `chat()` and `stream_chat()`. |
+| `src/llm/groq_wrapper.py` | Groq chat wrapper with `chat()` and `stream_chat()`. |
 | `src/observability/metrics.py` | Prometheus metric families (`holocron_*`) and persona label normalization. |
 | `frontend/src/App.tsx` | React chat UI: persona sidebar, SSE stream reader, CRT/holocron styling. |
 | `frontend/src/index.css` | Holocron theme and the custom `sith-*` palette (red, glow, obsidian, charcoal, steel), in a Tailwind v4 `@theme` block. |
@@ -132,7 +132,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `scripts/scrape_wookieepedia.py` | Scrapes eight Fandom pages into `data/raw/lore.json`. Refuses to overwrite the corpus if every page fails. |
 | `scripts/parse_scripts.py` | Normalizes OT text + prequel CSVs into `data/processed/star_wars_dialogues.json`. |
 | `scripts/synthesize_dataset.py` | Builds the instruction-tuning JSONL from dialogue + lore. |
-| `tests/` | `pytest` suite for parsers, vector store, retriever, persona manager, and Gemini wrapper. |
+| `tests/` | `pytest` suite for parsers, vector store, retriever, persona manager, and Groq wrapper. |
 | `src/eval/persona_auditor.py` | `PersonaAuditor` — end-to-end RAG cycle plus heuristic tone/grounding checks. |
 | `src/eval/retrieval_eval.py` | Retrieval-only eval: recall@k, hit rate, MRR, rank of the first correct document. No LLM call. |
 | `src/eval/cases/retrieval.json` | The frozen eval cases, each checked against corpus content that is actually in the repo. |
@@ -176,7 +176,7 @@ flowchart TD
         E2["LORE CONTEXT + PAST UTTERANCES"]
     end
 
-    F["GeminiChatWrapper<br/>gemini-1.5-flash, stream_chat()"]
+    F["GroqChatWrapper<br/>gpt-oss-120b, stream_chat()"]
 
     subgraph API["FastAPI — src/api/server.py"]
         G1["GET /api/personas"]
@@ -232,8 +232,8 @@ flowchart TD
 5. **Assemble the prompt.** `PersonaManager.format_context` renders the survivors into `--- LORE CONTEXT ---`
    and `--- PAST UTTERANCES (FOR STYLISTIC REFERENCE) ---` sections. `get_system_prompt` produces the
    in-character system message with the anti-hallucination and never-break-character rules.
-6. **Generate.** `GeminiChatWrapper.stream_chat` sends `[SystemMessage, HumanMessage(context + query)]` to
-   `gemini-1.5-flash` and yields content chunks as they arrive.
+6. **Generate.** `GroqChatWrapper.stream_chat` sends `[SystemMessage, HumanMessage(context + query)]` to
+   `openai/gpt-oss-120b` on Groq and yields content chunks as they arrive.
 7. **Stream out.** The endpoint's async generator wraps each chunk as `data: {"content": "..."}\n\n` and
    terminates with `data: [DONE]`, returned as a `StreamingResponse` with media type `text/event-stream`.
    Exceptions become `data: {"error": "..."}` frames — still HTTP 200, which is exactly why they are counted
@@ -253,7 +253,7 @@ It has no HTTP server, so its metrics are never scraped.
 | --- | --- |
 | `holocron_retrieval_duration_seconds`, `holocron_retrieval_returned_documents` | Is retrieval fast, and is it returning fewer than `k` (empty index / over-aggressive filter)? |
 | `holocron_retrieval_documents_total{source_type}`, `holocron_retrieval_candidates_total` | What lore:dialogue ratio did the LLM actually see, and how much did the persona filter discard? |
-| `holocron_llm_requests_total`, `holocron_llm_time_to_first_chunk_seconds`, `holocron_llm_stream_duration_seconds`, `holocron_llm_stream_chunks_total`, `holocron_llm_{prompt,response}_characters_total` | Is Gemini healthy, how long is its think time, how much text moved? (Chunks/characters are proxies — the streaming API reports no token count.) |
+| `holocron_llm_requests_total`, `holocron_llm_time_to_first_chunk_seconds`, `holocron_llm_stream_duration_seconds`, `holocron_llm_stream_chunks_total`, `holocron_llm_{prompt,response}_characters_total` | Is the LLM healthy, how long is its think time, how much text moved? (Chunks/characters are proxies — the streaming API reports no token count.) |
 | `holocron_chat_requests_total`, `holocron_chat_errors_total`, `holocron_chat_time_to_first_token_seconds`, `holocron_chat_stream_duration_seconds`, `holocron_chat_client_disconnects_total` | Endpoint-level outcomes, including the failures HTTP status codes cannot express. |
 | `holocron_index_loaded`, `holocron_index_vectors`, `holocron_index_documents`, `holocron_index_dimension`, `holocron_personas_loaded` | Startup facts — is the index loaded at all? |
 
@@ -263,7 +263,7 @@ It has no HTTP server, so its metrics are never scraped.
 
 - **Python 3.13** (a `venv/` is present in this checkout)
 - **Node.js 18+** for the web UI
-- **A Google Gemini API key**
+- **A Groq API key** (free at console.groq.com)
 - **Docker** (optional) for the monitoring stack
 
 ### 1. Backend setup
@@ -277,22 +277,40 @@ pip install -r requirements.txt
 Create a `.env` file in the repo root:
 
 ```
-GOOGLE_API_KEY=your-gemini-api-key
+GROQ_API_KEY=your-groq-api-key
 ```
 
-`GOOGLE_API_KEY` is the only required variable; without it the API server fails at startup, because
-`ChatGoogleGenerativeAI` validates the key in its constructor. The rest are optional:
+`GROQ_API_KEY` is the only required variable; without it the API server fails at startup, because
+`GroqChatWrapper` refuses to start without one. `.env` and every other `.env.*` file except
+`.env.example` are gitignored. The rest are optional:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `GOOGLE_API_KEY` | *(required)* | Gemini credential |
+| `GROQ_API_KEY` | *(required)* | Groq credential |
+| `HOLOCRON_GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model to generate with |
+| `HOLOCRON_REASONING_EFFORT` | `low` | gpt-oss reasoning effort; empty sends none |
+| `HOLOCRON_MAX_OUTPUT_TOKENS` | `400` | Hard cap on tokens per answer |
+| `HOLOCRON_MAX_MESSAGE_CHARS` | `500` | Longest accepted question |
 | `HOLOCRON_ALLOWED_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | Comma-separated CORS origin allowlist |
-| `HOLOCRON_RATE_LIMIT_REQUESTS` | `20` | Chat requests per IP per window; `0` disables the limiter |
-| `HOLOCRON_RATE_LIMIT_WINDOW` | `60` | Rate-limit window, seconds |
+| `HOLOCRON_RATE_LIMIT_REQUESTS` | `3` | Chat requests per IP per window; `0` disables the limit |
+| `HOLOCRON_RATE_LIMIT_WINDOW` | `60` | Per-IP window, seconds |
+| `HOLOCRON_IP_DAILY_LIMIT` | `20` | Chat requests per IP per day |
+| `HOLOCRON_GLOBAL_MINUTE_LIMIT` | `4` | Chat requests per minute across all callers |
+| `HOLOCRON_GLOBAL_DAILY_LIMIT` | `40` | Chat requests per day across all callers |
+| `HOLOCRON_MAX_CONCURRENT_CHATS` | `2` | Answers generating at once |
 | `HOLOCRON_TRUST_INDEX` | unset | Load a vector index without verifying its manifest (see step 3) |
 
-The rate limiter is per-process, so with *N* uvicorn workers the effective limit is *N* times the configured
-one. It exists to stop one client draining the Gemini quota, not as a distributed quota system.
+**Rate limits are strict on purpose.** Groq's free tier is metered in tokens: `gpt-oss-120b` allows roughly
+8k a minute and 200k a day (check console.groq.com/settings/limits for your account), and one answer here costs
+~1,500–2,000 tokens of context, question and capped answer. That is about 4 answers a minute for the whole
+app, so the limits are layered, narrowest first: per IP per minute, per IP per day, global per minute, global
+per day, then a cap on concurrent generations (held as 60-second leases, so a client that disconnects early
+cannot leak a slot). Every refusal is a 429 with an accurate `Retry-After`, and the UI shows its message in
+the conversation. Groq's own `RateLimitError`, if the shared quota runs out anyway, reaches the browser as a
+plain message rather than the raw upstream error.
+
+The limiters are per-process, so with *N* uvicorn workers the effective limits are *N* times the configured
+ones. They exist to protect one free-tier quota, not as a distributed quota system.
 
 `requirements.txt` is fully pinned, including `requests` and `beautifulsoup4` for
 `scripts/scrape_wookieepedia.py`, so `pip install -r requirements.txt` is the whole backend install.
@@ -393,13 +411,13 @@ move the backend, edit `monitoring/prometheus/prometheus.yml` and reload without
 
 The **Sith Holocron — RAG backend** dashboard is committed at
 `monitoring/grafana/dashboards/holocron.json` and loads into the *Sith Holocron* folder at startup. Five rows,
-top to bottom: startup facts (is an index even loaded), the chat endpoint, retrieval, Gemini, and raw HTTP.
+top to bottom: startup facts (is an index even loaded), the chat endpoint, retrieval, the LLM, and raw HTTP.
 The provider re-reads the directory every 30s, so edits to the JSON appear without a container restart.
 
 Two panels are worth knowing about before you need them:
 
 - **Chat requests by outcome** is the only place a chat failure is visible. `event_generator()` catches every
-  exception and emits it as an SSE error frame with HTTP 200 already on the wire, so a total Gemini outage
+  exception and emits it as an SSE error frame with HTTP 200 already on the wire, so a total Groq outage
   looks like perfectly healthy traffic in the HTTP row.
 - **Documents returned per call** should sit at `k` (4). A mean below that means the index is thin or the
   persona filter discarded every dialogue hit — answers are less grounded than they appear.
@@ -425,8 +443,8 @@ The first `pytest` run downloads `all-MiniLM-L6-v2` (~90 MB) and takes a few min
 | `frontend` | `npm ci`, `npx tsc -b`, `npx vite build` | yes |
 | `retrieval-eval` | fetch corpora, build a real index, run the retrieval eval | no — reports only |
 
-No Gemini key is needed — the wrapper tests pass an explicit mock key and the API tests use a stub LLM — but
-`ChatGoogleGenerativeAI` insists on *some* key at construction, so CI supplies an obviously fake one.
+No Groq key is needed — the wrapper tests pass an explicit mock key and the API tests use a stub LLM — but
+`GroqChatWrapper` refuses to start without *some* key, so CI supplies an obviously fake one.
 
 `ruff.toml` is committed deliberately: without a config in the repo, ruff walks up the filesystem and can pick
 up whatever `pyproject.toml` sits above the checkout, which is how a clean local run and a failing CI run
@@ -594,7 +612,7 @@ python scripts/synthesize_dataset.py    # build an instruction-tuning JSONL from
 ## Project status
 
 Per `WORKPLAN.md`, Phases 1–5 are complete: ingestion, indexing, hybrid retrieval, persona prompting, the
-Gemini wrapper, the persona audit framework, and the CLI. Phase 6 (web migration) delivered the FastAPI
+LLM wrapper (Gemini, since replaced by Groq), the persona audit framework, and the CLI. Phase 6 (web migration) delivered the FastAPI
 streaming backend and the React holocron UI, since extended with a Prometheus/Grafana observability layer.
 Still outstanding: persona-filter/hybrid-search tuning, the end-to-end stress test, a committed Grafana
 dashboard, and a deployment guide.

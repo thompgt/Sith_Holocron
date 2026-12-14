@@ -1,0 +1,70 @@
+# Wookieepedia pages scraped into the lore vault, by note type.
+#
+# Names are canon page titles or redirects to them; the scraper follows the
+# redirect and files the note under the canonical title (so "Darth Vader"
+# becomes the note "Anakin Skywalker", with "Darth Vader" as an alias).
+#
+# Only links between pages in this list become [[wikilinks]]. Adding a page
+# here therefore also adds edges from every page that mentions it.
+#
+# Rule of Two, Code of the Sith and C-3PO are referenced by the frozen
+# retrieval cases in src/eval/cases/retrieval.json; keep them.
+
+character:
+  - Darth Vader
+  - Darth Sidious
+  - Darth Plagueis
+  - Darth Maul
+  - Dooku
+  - Darth Bane
+  - Grand Inquisitor
+  - Luke Skywalker
+  - Leia Organa
+  - Obi-Wan Kenobi
+  - Yoda
+  - Mace Windu
+  - Qui-Gon Jinn
+  - Padmé Amidala
+  - Wilhuff Tarkin
+  - C-3PO
+
+concept:
+  - Sith
+  - Force
+  - Dark side of the Force
+  - Jedi
+  - Rule of Two
+  - Code of the Sith
+  - Force lightning
+  - Chosen One
+
+organization:
+  - Jedi Order
+  - Order of the Sith Lords
+  - Sith Eternal
+  - Inquisitorius
+  - Galactic Empire
+  - Galactic Republic
+  - Alliance to Restore the Republic
+
+event:
+  - Order 66
+  - Clone Wars
+  - Invasion of Naboo
+  - Duel on Mustafar
+  - Battle of Yavin
+  - Battle of Endor
+
+place:
+  - Mustafar
+  - Coruscant
+  - Tatooine
+  - Naboo
+  - Exegol
+  - Moraband
+
+object:
+  - Lightsaber
+  - Kyber crystal
+  - Holocron
+  - Death Star

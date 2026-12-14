@@ -5,6 +5,9 @@ __pycache__/
 
 # Environments
 .env
+# Any other env-style file (.env.txt, .env.local, ...) except the template.
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -40,3 +43,6 @@ data/eval/
 
 # Test caches
 .pytest_cache/
+
+# Obsidian keeps its own settings and workspace layout here.
+vault/.obsidian/

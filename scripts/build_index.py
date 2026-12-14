@@ -5,7 +5,7 @@
     python scripts/build_index.py --index-dir /tmp/scratch-index
 
 Previously the only way to build an index was to start the interactive CLI,
-which constructs the Gemini wrapper first and exits when GOOGLE_API_KEY is
+which constructs the Groq wrapper first and exits when GROQ_API_KEY is
 absent -- so a machine with corpora but no API key could not index them, and
 neither could CI. Indexing needs no key and no TTY.
 

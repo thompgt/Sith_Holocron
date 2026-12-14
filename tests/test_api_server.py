@@ -40,7 +40,7 @@ class RaisingRetriever:
 
 
 class StubLLM:
-    """Synchronous streaming generator, matching GeminiChatWrapper.stream_chat."""
+    """Synchronous streaming generator, matching GroqChatWrapper.stream_chat."""
 
     def __init__(self, chunks=("I ", "am ", "your father."), raise_after=None):
         self.chunks = chunks
@@ -51,7 +51,7 @@ class StubLLM:
         self.calls.append((system_prompt, message, context))
         for i, chunk in enumerate(self.chunks):
             if self.raise_after is not None and i == self.raise_after:
-                raise RuntimeError("gemini is down")
+                raise RuntimeError("groq is down")
             yield chunk
 
 
@@ -66,10 +66,19 @@ def make_engine(retriever=None, llm=None):
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
-    """Each test gets a fresh window; the limiter is module-level state."""
+    """Each test gets fresh windows; the limiters are module-level state.
+
+    The per-IP minute limiter keeps its real default. The daily, global and
+    concurrency limits are disabled here so they never interfere with tests
+    about something else; the tests below switch them on one at a time.
+    """
     server.rate_limiter = server.RateLimiter(
         server.RATE_LIMIT_REQUESTS, server.RATE_LIMIT_WINDOW_SECONDS
     )
+    server.ip_daily_limiter = server.RateLimiter(0, server.DAY_SECONDS)
+    server.global_minute_limiter = server.RateLimiter(0, 60.0)
+    server.global_daily_limiter = server.RateLimiter(0, server.DAY_SECONDS)
+    server.concurrency_gate = server.ConcurrencyGate(0)
     yield
 
 
@@ -178,7 +187,7 @@ def test_midstream_failure_counts_error_despite_http_200(client_factory):
     assert response.status_code == 200
     frames = sse_frames(response.text)
     assert "[DONE]" not in frames
-    assert json.loads(frames[-1])["error"] == "gemini is down"
+    assert json.loads(frames[-1])["error"] == "groq is down"
 
     assert counter_value(
         metrics.CHAT_REQUESTS, persona="VADER", outcome="error"
@@ -347,7 +356,94 @@ def test_rate_limit_returns_429_with_retry_after(client_factory, monkeypatch):
     assert third.headers["Retry-After"] == "60"
 
 
+def test_daily_limit_per_ip(client_factory, monkeypatch):
+    client, _ = client_factory()
+    monkeypatch.setattr(server, "rate_limiter", server.RateLimiter(0, 60.0))
+    monkeypatch.setattr(server, "ip_daily_limiter", server.RateLimiter(1, server.DAY_SECONDS))
+
+    with client:
+        assert client.post("/api/chat", json={"message": "1"}).status_code == 200
+        second = client.post("/api/chat", json={"message": "2"})
+
+    assert second.status_code == 429
+    assert "today" in second.json()["detail"]
+    assert int(second.headers["Retry-After"]) > 60 * 60
+
+
+def test_global_minute_limit_applies_across_callers(client_factory, monkeypatch):
+    client, _ = client_factory()
+    monkeypatch.setattr(server, "rate_limiter", server.RateLimiter(0, 60.0))
+    monkeypatch.setattr(server, "global_minute_limiter", server.RateLimiter(1, 60.0))
+
+    with client:
+        assert client.post("/api/chat", json={"message": "1"}).status_code == 200
+        second = client.post("/api/chat", json={"message": "2"})
+
+    assert second.status_code == 429
+    assert "busy" in second.json()["detail"]
+
+
+def test_global_daily_limit(client_factory, monkeypatch):
+    client, _ = client_factory()
+    monkeypatch.setattr(server, "rate_limiter", server.RateLimiter(0, 60.0))
+    monkeypatch.setattr(
+        server, "global_daily_limiter", server.RateLimiter(1, server.DAY_SECONDS)
+    )
+
+    with client:
+        assert client.post("/api/chat", json={"message": "1"}).status_code == 200
+        second = client.post("/api/chat", json={"message": "2"})
+
+    assert second.status_code == 429
+    assert "power for today" in second.json()["detail"]
+
+
+def test_concurrency_slot_is_released_after_each_answer(client_factory, monkeypatch):
+    client, _ = client_factory()
+    monkeypatch.setattr(server, "rate_limiter", server.RateLimiter(0, 60.0))
+    monkeypatch.setattr(server, "concurrency_gate", server.ConcurrencyGate(1))
+
+    with client:
+        for message in ("1", "2", "3"):
+            assert client.post("/api/chat", json={"message": message}).status_code == 200
+
+
+def test_upstream_rate_limit_gets_a_friendly_message():
+    class RateLimitError(Exception):
+        pass
+
+    message = server.client_error_message(RateLimitError("429 from upstream"))
+    assert "exhausted" in message
+    assert "429" not in message
+
+
+# --- concurrency gate unit behaviour -----------------------------------
+
+
+def test_concurrency_gate_refuses_when_full_and_frees_on_release():
+    gate = server.ConcurrencyGate(1)
+    first = gate.acquire(now=0.0)
+    assert first is not None
+    assert gate.acquire(now=1.0) is None
+    gate.release(first)
+    assert gate.acquire(now=2.0) is not None
+
+
+def test_concurrency_gate_lease_expires():
+    gate = server.ConcurrencyGate(1, lease_seconds=60.0)
+    assert gate.acquire(now=0.0) is not None
+    assert gate.acquire(now=59.0) is None
+    assert gate.acquire(now=60.0) is not None
+
+
 # --- rate limiter unit behaviour ---------------------------------------
+
+
+def test_rate_limiter_retry_after_counts_down():
+    limiter = server.RateLimiter(1, 60.0)
+    limiter.check("ip", now=0.0)
+    assert limiter.retry_after("ip", now=0.0) == 60
+    assert limiter.retry_after("ip", now=45.5) == 15
 
 
 def test_rate_limiter_allows_up_to_the_limit():
