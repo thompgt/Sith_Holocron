@@ -5,7 +5,6 @@ stands in for it. The point of these tests is the decision-making around a
 partial corpus, which is where this project has actually failed.
 """
 
-import json
 
 import pytest
 from langchain_core.documents import Document
@@ -53,12 +52,12 @@ class StubManager:
 
 @pytest.fixture
 def corpora(tmp_path):
-    """A full set of corpora: lore, a tab-separated script, a prequel CSV."""
-    lore = tmp_path / "lore.json"
-    lore.write_text(
-        json.dumps(
-            [{"url": "u", "title": "Rule of Two", "content": "Darth Bane decreed it."}]
-        ),
+    """A full set of corpora: a lore vault, a tab-separated script, a prequel CSV."""
+    vault = tmp_path / "vault"
+    (vault / "concepts").mkdir(parents=True)
+    (vault / "concepts" / "Rule of Two.md").write_text(
+        "---\ntitle: Rule of Two\ntype: concept\nsource: u\n---\n\n"
+        "[[Darth Bane]] decreed it.\n",
         encoding="utf-8",
     )
 
@@ -74,7 +73,7 @@ def corpora(tmp_path):
                    encoding="utf-8")
 
     return {
-        "lore_path": str(lore),
+        "vault_dir": str(vault),
         "ot_script_path": str(script),
         "prequel_csv_path": str(csv),
     }
@@ -94,7 +93,7 @@ def test_collects_every_corpus_that_is_present(corpora):
 
 def test_missing_corpora_are_reported_not_raised(corpora):
     report = collect_documents(
-        lore_path=corpora["lore_path"],
+        vault_dir=corpora["vault_dir"],
         ot_script_path="does/not/exist.txt",
         prequel_csv_path="also/absent.csv",
     )
@@ -107,7 +106,7 @@ def test_missing_corpora_are_reported_not_raised(corpora):
 
 def test_a_clone_with_no_corpora_at_all_is_empty_not_lore_only(corpora):
     report = collect_documents(
-        lore_path="nope.json", ot_script_path="nope.txt", prequel_csv_path="nope.csv"
+        vault_dir="nope", ot_script_path="nope.txt", prequel_csv_path="nope.csv"
     )
 
     assert report.is_empty
@@ -119,7 +118,7 @@ def test_a_clone_with_no_corpora_at_all_is_empty_not_lore_only(corpora):
 
 def test_lore_without_scripts_is_flagged_as_lore_only(corpora):
     report = collect_documents(
-        lore_path=corpora["lore_path"],
+        vault_dir=corpora["vault_dir"],
         ot_script_path="absent.txt",
         prequel_csv_path="absent.csv",
     )

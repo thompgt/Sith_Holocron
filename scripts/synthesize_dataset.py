@@ -1,5 +1,11 @@
 import json
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.vault import VAULT_DIR, load_vault  # noqa: E402
 
 
 def create_system_prompt(persona):
@@ -15,13 +21,15 @@ def create_system_prompt(persona):
 def synthesize():
     processed_dir = "data/processed"
     dialogues_path = os.path.join(processed_dir, "star_wars_dialogues.json")
-    lore_path = "data/raw/lore.json"
 
     with open(dialogues_path, encoding="utf-8") as f:
         dialogues = json.load(f)
 
-    with open(lore_path, encoding="utf-8") as f:
-        lore = json.load(f)
+    # Lore now lives in the vault as linked Markdown notes.
+    lore = [
+        {"title": title, "content": note.plain_text()}
+        for title, note in load_vault(VAULT_DIR).notes.items()
+    ]
 
     dataset = []
 

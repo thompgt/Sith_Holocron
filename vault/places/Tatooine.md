@@ -1,0 +1,75 @@
+---
+title: Tatooine
+type: place
+aliases:
+- Tatouine
+- Tattoine
+- Tataouine
+- Tattooine
+- Tatooinian
+source: https://starwars.fandom.com/wiki/Tatooine
+license: CC BY-SA 3.0
+canon: true
+species: Jawa Tusken Raider
+affiliation:
+- '[[Galactic Empire]]'
+- '[[Alliance to Restore the Republic]]'
+---
+
+Tatooine was a sparsely inhabited circumbinary desert planet located in the galaxy's Outer Rim Territories. Part of a binary star system, the planet orbited two scorching suns, resulting in the world lacking the necessary surface water to sustain large populations. As a result, many residents of the planet instead drew water from the atmosphere via moisture farms. The planet also had little surface vegetation. It was the homeworld to the native Jawa and Tusken Raider species and of [[Anakin Skywalker|Anakin]] and [[Luke Skywalker]], who would go on to shape galactic history.
+
+It saw a population explosion following the search for valuable mining deposits on the planet's silicate surface. Finding the ore to have undesirable metallurgical properties, mining firms left the planet en masse, leaving behind valuable equipment, most notably large sandcrawlers, which were later used by the Jawa population. The planet then became a haven for smugglers and criminal activity, and fell under the influence of the Hutt Clan while scattered, isolated settlements of hard-working inhabitants endured.
+
+Generally ignored by the galaxy at large, Tatooine gained the notice of the [[Galactic Empire]] during the Galactic Civil War when an escape pod carrying [[C-3PO|two]] droids in possession of top-secret information landed on the sandy Outer Rim world. The Empire went on to establish a heavier presence on the planet, forging a tenuous relationship with Jabba Desilijic Tiure of the Hutt Clan. Open conflict soon broke out between the Empire and a [[Alliance to Restore the Republic|Rebel Alliance]] cell on Tatooine that culminated in a battle that left the Empire's hold on the world significantly weakened.
+
+Following the death of Jabba and the withdrawal of Imperial forces after the [[Battle of Endor]], an enormous power vacuum occurred on the world, with numerous crime syndicates like the Red Key Raiders attempting to build legitimacy as mining companies. Eventually, former bounty hunter Boba Fett returned and took over Jabba's former territory. Coming into conflict with both the Hutt Clan and the Pyke Syndicate, the new Daimyo was pulled into a gang war that threatened the future of Tatooine. With help from the Mandalorian Din Djarin, Fett rallied the denizens of the settlements Mos Espa and Freetown to push back against the invaders, ushering in a new era of respect between the people of the planet.
+
+## Description
+
+Tatooine was a hot desert planet located in the Outer Rim, a region of the galaxy far removed from its core. It had three moons, Ghomrassen, Guermessa, and Chenini. Tatooine orbited twin suns, Tatoo I and Tatoo II. According to Jawa folklore, the desert known as the Dune Sea was once a true ocean. The whole planet was covered in harsh deserts, and only a small part of its northern hemisphere could sustain intelligent life. The landscape was covered with sand dunes, mountains, and canyons, which made traversing the planet very difficult. Due to the absence of surface water, those who lived on Tatooine had to draw moisture through the dry air.
+
+Rain was incredibly rare on Tatooine, coming once a year, decade, or century. When the rain came, some plants were able to grow in a brief yet glorious period. Inhabiting the planet were many native species, the largest of which were the carnivorous krayt dragons. The common krayt dragon, while more plentiful, was shadowed by the greater krayt dragon, which submerged itself under the shifting sands and used its powerful limbs to traverse through the dunes. In addition, the common bantha and eopie species also found a home on the world, along with dewbacks, rontos, womp rats, massiffs, and scurriers.
+
+The cities of Tatooine were frequently blasted by sandstorms and the inhabitants always seemed to know when one was coming. Not much distinguished the towns as the poor standard of living was common. The cities were separated from each other by large expanses of deserts. Rural life, on the other hand, was mostly small moisture farms that sold water and food for a meager living.
+
+## History
+
+### Early history
+
+Tatooine was the homeworld of the Jawa and Tusken Raider species. It once had vast oceans of surface water, lush rainforest and flowered fields. According to the Legend of Lehon, Tatooine had also been inhabited by a group called the Kumumgah during this time, but there was little evidence to support the story. Sometime in Tatooine's history, the whole planet became a desert by unknown means when the oceans dried away. Much later, it would be colonized by early settlers and explorers, who mistook the planet for a third sun owing to its highly reflective silicate surface.
+
+As a result of sporadic and unsuccessful colonization ventures, the planet became a haven for smugglers and criminal activity, while scattered, isolated settlements of hard-working inhabitants attempted to earn a living in the wastes. A long-ago mining boom saw the widespread use of sandcrawlers on the desert plains in an effort to mine valuable minerals. However, after it was discovered that most valuable minerals could be found on the surface, along with most minerals having unwanted metallurgic properties, the sandcrawlers were abandoned and eventually picked up by the native Jawas for use as shelter and mobile bases, from which they collected scrap from thousands of years of crashed spacecraft and failed mining projects.
+
+Offworlders erected various cities in the desert, and colonists who decided to stay on the planet built moisture farms. The B'omarr Order on Tatooine kept their disembodied brains floating in jars that hung below their spider-like droid bodies, and built a monastery on the planet which would eventually come under the ownership of Jabba Desilijic Tiure as his palace.
+
+Most wealth eventually found its way into the city of Mos Espa, with most of it procured from gambling and off-world trade, especially through the lucrative black market. The influx of commercial ventures fueled Mos Espa's growth, eventually securing its regional importance as a hub of economic and financial activity. With high tariffs imposed by the Hutts, some believed themselves able to escape paying them by doing business in the planet's de facto capital, however often found themselves scammed and broke if not through gambling, through simple bad luck.
+
+### Scum and villainy
+
+In the last decades of the [[Galactic Republic]], Tatooine was known as a haven for smugglers and criminal activity, including slavery. The sand people regularly attacked Fort Tusken, earning them their name of "Tusken Raiders." It was home to a human slave named Shmi Skywalker and her son [[Anakin Skywalker|Anakin]].
+
+During this period, Queen [[Padmé Amidala Naberrie|Padmé Amidala]] of [[Naboo]] escaped the [[Invasion of Naboo|capture]] of her homeworld by the Trade Federation, and she took refuge on Tatooine with her companions and protectors, including the Jedi Master [[Qui-Gon Jinn]] and his apprentice [[Obi-Wan Kenobi]]. The Skywalkers befriended Amidala's party, and the young slave ended up participating in a podrace to help his new friends obtain a new T-14 hyperdrive generator for their damaged starship. After discovering that Anakin Skywalker would make an exceptional recruit for the Jedi Order, Master Qui-Gon Jinn managed to obtain his freedom from the junk dealer Watto in the city of Mos Espa, and the Queen's party left Tatooine with the boy. After participating in numerous adventures, including the Invasion of Naboo, the former Tatooinian slave joined the [[Jedi Order]] under Kenobi's tutelage.
+
+Ten years later, Skywalker, now a gifted but unruly Jedi student, sensed that his mother, who had stayed on Tatooine and gotten married, was in terrible pain. Skywalker returned to the desert world in the company of Amidala, who was now a senator of the Republic and the young Jedi's secret lover. It transpired that Shmi Skywalker had been captured by Tusken Raiders and was detained in one of their camps. When Skywalker finally discovered his mother's location, he arrived too late, and she died in his arms from the consequences of the Tuskens' mistreatment of her. Enraged, the young Jedi slaughtered the entire Tusken tribe. This had serious consequences as the first step towards Anakin Skywalker's fall from grace. Shortly after the incident, the [[Clone Wars]] broke out, and the tortured Tatooinian Jedi became a major player of the pan-galactic conflict.
+
+For the most part, Tatooine avoided the Clone Wars. Nevertheless, a Jedi-led mission to Jabba's Palace occurred, with the Jedi hoping to rescue Rotta the Huttlet from the Separatist Alliance. Later during the war, Chairman Papanoida and his son, Ion Papanoida headed to Tatooine to track down the bounty hunter Greedo, who had kidnapped members of their family.
+
+Three years after the start of the war, Skywalker fell to the dark side and joined the [[Sith]], old adversaries of the Jedi who had long planned to take over the galaxy. The [[Galactic Empire]], a new regime established to replace the Republic, started to hunt all Jedi. Skywalker's former master Obi-Wan Kenobi went into hiding on Tatooine, bringing the infant son of the fallen Jedi with him. On the desert expanses of Tatooine, Kenobi hoped that he could keep young [[Luke Skywalker|Luke]] from his father's evil influence. Kenobi entrusted the boy to Shmi's stepson, Owen Lars, and his wife Beru.
+
+### Time of great hardship
+
+In 9 BBY, The Grand Inquisitor, The Fifth Brother, and the Third Sister had landed on Tatooine looking for a Jedi on the run from the empire. The Jedi, "Nari," had escaped the Inquisitors originally, but was eventually found and killed. The inhabitants of the planet were surprised by the arrival of the Inquisitors, since Tatooine was not part of the [[Galactic Empire]], and for this reason the [[Inquisitorius]] did not have jurisdiction on the planet, but this by no means prevents them from operating. Later, Bail Organa shows up on Tatooine looking for Obi-Wan Kenobi's help in finding his daughter, Leia Organa. The Third Sister eventually returns to Tatooine looking to murder Luke Skywalker. The Third Sister redeems herself and decided not to hurt Luke, and brings him back to his uncles.
+
+In the years following Emperor Palpatine's formation of his New Order, the Great Drought of Tatooine scorched the world's surface, impoverishing the many moisture farmers of a reliable source of income to procure food and other basic supplies. The situation was not helped by Jabba's thugs collecting "water taxes" from the many towns and isolated settlements across the planet, often resorting to threats and brute force to acquire enough water for the crime lord. With Obi-Wan Kenobi witnessing the suffering of the population, he disabled the weapons of the thugs, allowing the populace to chase them off. Later, a young Luke Skywalker attempted to confront the thugs, but was ultimately rescued by Obi-Wan after falling unconscious in a brief scuffle. With the legacy of the Jedi safe, Obi-Wan vowed never to return to town, while a week later the drought finally ended, and Jabba vowed revenge on the man who had stolen his water, to no avail.
+
+The Empire annexed Tatooine at one point but largely ignored the planet. All the same, the Empire left a small garrison on Tatooine. Additionally, the Empire's rise prompted the Hutts to revise their often times shady business schemes, resulting in a transfer of regional wealth and influence from Mos Espa to Mos Eisley, prompting the slow economic decline of Mos Espa.
+
+In 2 BBY, the former Sith apprentice [[Maul]] traveled to Tatooine to hunt down his old nemesis Obi-Wan Kenobi. Unable to draw the Jedi Master out of hiding, Maul used the fragment of the Malachor Sith holocron to lure the Jedi rebel Ezra Bridger to the planet. Ezra traveled with the C1-series astromech droid Chopper to Tatooine. The two rebels were attacked by Tusken Raiders, who damaged their RZ-1T trainer. After being lost in the desert, Ezra and Chopper were rescued by Kenobi, who revealed Maul's deception. Kenobi then instructed the two rebels to return to Atollon while he defeated and fatally wounded Maul in combat. As Maul died in Kenobi's arms, Kenobi confirmed Maul's suspicions that he was hiding the [[Chosen One]].
+
+### War comes to Tatooine
+
+Shortly after the Battle of Scarif in the Galactic Civil War, the droids R2-D2 and [[C-3PO]] landed on Tatooine's surface in an escape pod after their CR90 corvette the Tantive IV was captured by the Imperial I-class Star Destroyer Devastator. With the droids carrying the technical readouts to the Death Star, a task force was sent to the planet in order to capture the two droids, marking the moment the Empire began to truly pay attention to Tatooine. Upon coming in contact with a Jawa sandcrawler, the two were abducted and later sold to Owen Lars of the Lars moisture farm, with R2 being chosen after another astromech droid, R5-D4 broke down. Later that day, Luke Skywalker, unknowingly Anakin Skywalker's son came across a recorded message of Princess [[Leia Skywalker Organa Solo|Leia]] pleading for the help of Obi-Wan Kenobi against the Galactic Empire. Intrigued, if only because R2 later ran away, forcing Luke and C-3PO to retrieve him, the two were attacked by native Tusken Raiders.
+
+Being saved by Kenobi, Skywalker learned that he was a [[Jedi]] while Kenobi offered to train him. Refusing and heading home, Skywalker came across the remains of the sandcrawler that originally sold the two droids to his family. Realizing that it was the work of Imperial forces and that they may have traced the droids back to his house, he rushed back only to find the moisture farm burned to the ground, with the charred remains of his aunt and uncle laying outside in the sun. Agreeing to go with Kenobi to Mos Eisley, they discovered the city under Imperial control and they hired the services of smuggler Han Solo and his partner, Chewbacca to transport them offworld to Alderaan. Barely escaping an intense firefight with multiple sandtroopers, the two escaped Tatooine and several Star Destroyers into hyperspace.
+
+Sometime during the Galactic Civil War, Tusken Raiders under the leadership of the Jundland General attacked local settlements. He and his followers were ultimately defeated by a gang of mercenaries located on-world. Having allied with the Rebel Alliance, the gang led the Rebels into a series of successful operations on Tatooine that would conclude with the defeat of the Empire's Tatooine garrison, whose ranks included the 68th Legion. Nevertheless, the Empire would come to reestablish its presence on the desert world, with Lieutenant Ardo Banch serving as an officer in the garrison.

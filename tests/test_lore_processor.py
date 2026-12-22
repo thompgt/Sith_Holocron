@@ -53,3 +53,26 @@ def test_lore_chunks_are_typed_as_lore(sample_lore_json):
 
     assert chunks
     assert {chunk.metadata["type"] for chunk in chunks} == {"lore"}
+
+
+def test_process_vault_chunks_notes_with_links_flattened(tmp_path):
+    (tmp_path / "characters").mkdir()
+    (tmp_path / "characters" / "Darth Plagueis.md").write_text(
+        "---\ntitle: Darth Plagueis\ntype: character\naliases: [Plagueis]\n"
+        "source: https://starwars.fandom.com/wiki/Darth_Plagueis\n---\n\n"
+        "He trained [[Darth Sidious|Palpatine]] in the ways of the [[Sith]].\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "README.md").write_text("Not a note.", encoding="utf-8")
+
+    chunks = LoreProcessor().process_vault(tmp_path)
+
+    assert len(chunks) == 1
+    assert chunks[0].page_content == "He trained Palpatine in the ways of the Sith."
+    meta = chunks[0].metadata
+    assert meta["type"] == "lore"
+    assert meta["title"] == "Darth Plagueis"
+    assert meta["note_type"] == "character"
+    assert meta["aliases"] == "Plagueis"
+    assert meta["url"] == "https://starwars.fandom.com/wiki/Darth_Plagueis"
+    assert meta["source"] == "characters/Darth Plagueis.md"
