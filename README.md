@@ -146,7 +146,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `data/processed/` | Normalized dialogue JSON and the synthesized instruction dataset. |
 | `data/vector_store/` | Generated FAISS index (gitignored). |
 | `monitoring/` | Docker Compose Prometheus + Grafana stack with file-based provisioning, including the committed dashboard. |
-| `.github/workflows/ci.yml` | CI: `ruff` + `pytest`, and `tsc -b` + `vite build`. |
+| `.github/workflows/ci.yml` | CI: `ruff` + `pytest`. |
 | `ruff.toml` | Lint config, committed so local and CI runs agree. |
 | `PROTOCOL.md` | Engineering and validation protocol (red-green-refactor, commit gatekeeping, RAG QC). |
 | `WORKPLAN.md` | Phased task breakdown, Phases 1–6. |
@@ -475,13 +475,14 @@ pip install -r requirements-dev.txt && ruff check .   # the linter CI runs
 
 The first `pytest` run downloads `all-MiniLM-L6-v2` (~90 MB) and takes a few minutes; later runs are quick.
 
-`.github/workflows/ci.yml` runs three jobs on every push and pull request:
+`.github/workflows/ci.yml` runs two jobs in parallel on pushes to `master` and on pull requests:
 
-| Job | Steps | Blocking |
-| --- | --- | --- |
-| `backend` | `ruff check .`, then `pytest` on Python 3.13 | yes |
-| `frontend` | `npm ci`, `npx tsc -b`, `npx vite build` | yes |
-| `retrieval-eval` | fetch corpora, build a real index, run the retrieval eval | no — reports only |
+| Job | Steps |
+| --- | --- |
+| `lint` | `ruff check .` |
+| `test` | `pytest` on Python 3.13, with CPU-only torch |
+
+CI does not build the frontend; run `npx tsc -b && npx vite build` in `frontend/` before pushing changes there.
 
 No Groq key is needed — the wrapper tests pass an explicit mock key and the API tests use a stub LLM — but
 `GroqChatWrapper` refuses to start without *some* key, so CI supplies an obviously fake one.
@@ -490,10 +491,8 @@ No Groq key is needed — the wrapper tests pass an explicit mock key and the AP
 up whatever `pyproject.toml` sits above the checkout, which is how a clean local run and a failing CI run
 manage to coexist.
 
-`retrieval-eval` is the only job that touches real embeddings over real data. The other two never fetch a
-corpus and every retrieval test stubs the vector store, so an upstream corpus vanishing or a chunking change
-tanking recall would pass both of them. Its report lands in the run's step summary and its per-case JSON in the
-`retrieval-eval` artifact.
+CI does not measure retrieval either. It never fetches a corpus, so an upstream corpus vanishing or a chunking
+change tanking recall would pass both jobs; run the eval below by hand after changes like those.
 
 ### 7. Measure retrieval
 

@@ -6,7 +6,7 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 
 ## What is already in good shape
 
-- Pinned Python deps, CI (ruff + pytest + tsc/vite build + report-only retrieval eval).
+- Pinned Python deps, CI (ruff + pytest).
 - Layered rate limits (per-IP minute/day, global minute/day) and a concurrency gate.
 - Readiness probe (`/healthz` 503 until the index loads); refuses to start without an index.
 - Prometheus metrics for chat outcomes, TTFT, LLM errors, disconnects; Grafana dashboard.
