@@ -45,7 +45,7 @@ def parse_original_trilogy():
 
 def parse_prequels():
     dialogues = []
-    csv_dir = "data/raw/prequel-csv"
+    csv_dir = "data/raw/prequel-scripts/5. Data CSV"
     files = ["star_wars_1_data.csv", "star_wars_2_data.csv", "star_wars_3_data.csv"]
 
     # In these CSVs, the names might be different

@@ -69,10 +69,10 @@ CORPORA = [
         url="https://github.com/jcwieme/data-scripts-star-wars.git",
         sentinel="5. Data CSV/star_wars_1_data.csv",
         required=False,
-        # The prequel CSVs the app actually indexes are vendored under
-        # data/raw/prequel-csv/, so nothing breaks without this. It is the
-        # provenance of those CSVs, worth fetching to re-derive or extend them.
-        note="upstream provenance of data/raw/prequel-csv/; not read at runtime",
+        # Screenplay dialogue is third-party copyrighted text, so it is fetched
+        # rather than committed. Optional: without it the index still has the
+        # Episode IV dialogue, just no Episode I lines (Palpatine, Sidious, Maul).
+        note="prequel dialogue; src/ingestion/pipeline.py reads Episode I from it",
         # A full checkout fails on Windows: the repo carries a macOS resource
         # file literally named "Icon?", and "?" is not a legal Windows filename,
         # so git aborts the whole working tree with "invalid path". Checking out
@@ -177,7 +177,7 @@ def main() -> int:
 
     if optional_failed:
         print(
-            "\nOptional corpora unavailable (not read at runtime): "
+            "\nOptional corpora unavailable (index builds without them): "
             + ", ".join(c.name for c in optional_failed)
         )
 

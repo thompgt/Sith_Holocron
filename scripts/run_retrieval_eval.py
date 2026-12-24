@@ -3,6 +3,7 @@
     python scripts/run_retrieval_eval.py
     python scripts/run_retrieval_eval.py --k 8 --json data/eval/latest.json
     python scripts/run_retrieval_eval.py --min-hit-rate 0.8 --min-mrr 0.5
+    python scripts/run_retrieval_eval.py --graph-depth 0   # without graph expansion
 
 No LLM call happens here, so no API key is needed -- only a built index
 (python -m src.main builds one on first run). The scoring logic itself is unit
@@ -37,6 +38,7 @@ from src.eval.retrieval_eval import (  # noqa: E402
 from src.llm.persona_manager import PersonaManager  # noqa: E402
 from src.retrieval.hybrid_retriever import HybridRetriever  # noqa: E402
 from src.retrieval.vector_store import IndexTrustError, VectorStoreManager  # noqa: E402
+from src.vault import VAULT_DIR, load_vault  # noqa: E402
 
 
 def parse_args(argv=None):
@@ -55,6 +57,23 @@ def parse_args(argv=None):
         help="exit 1 if the fraction of cases retrieving anything expected falls below this",
     )
     parser.add_argument("--min-mrr", type=float, help="exit 1 if mean reciprocal rank falls below this")
+    parser.add_argument(
+        "--vault-dir",
+        default=VAULT_DIR,
+        help="lore vault whose lineage links graph expansion follows",
+    )
+    parser.add_argument(
+        "--graph-depth",
+        type=int,
+        default=2,
+        help="lineage hops graph expansion follows; 0 turns it off (default 2)",
+    )
+    parser.add_argument(
+        "--graph-weight",
+        type=float,
+        default=1.0,
+        help="weight of the graph ranking when fused with the main one (default 1.0)",
+    )
     return parser.parse_args(argv)
 
 
@@ -85,7 +104,13 @@ def main(argv=None) -> int:
         )
         return 2
 
-    retriever = HybridRetriever(vs_manager, persona_manager=PersonaManager())
+    retriever = HybridRetriever(
+        vs_manager,
+        persona_manager=PersonaManager(),
+        vault=load_vault(args.vault_dir),
+        graph_depth=args.graph_depth,
+        graph_weight=args.graph_weight,
+    )
     results = run_suite(retriever, cases, k=args.k)
     summary = summarize(results, k=args.k)
 

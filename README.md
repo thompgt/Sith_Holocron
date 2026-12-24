@@ -82,7 +82,8 @@ with domain metrics recorded inside the SSE generator where it is the only signa
   trailing assistant message per chunk for a live-typing effect.
 
 **Data engineering & testing**
-- Web scraping (`requests` + BeautifulSoup) of Fandom articles into a structured lore corpus.
+- A lore vault: 47 Wookieepedia articles pulled through the MediaWiki API into linked Markdown notes
+  (Obsidian-compatible, with typed relations in frontmatter), validated by tests and indexed from there.
 - Script normalization across heterogeneous formats (`;`-delimited CSVs, tab-separated dialogue text).
 - Instruction-tuning dataset synthesis into Alpaca-style JSONL.
 - `pytest` unit suite across parsers, vector store, retriever, persona manager, and the LLM wrapper, plus a
@@ -118,7 +119,9 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/main.py` | Interactive Rich CLI; also bootstraps the vector index if it does not exist. |
 | `src/ingestion/pipeline.py` | Corpus discovery and index building with no CLI and no LLM attached, so an index can be built without a TTY or an API key. |
 | `src/api/server.py` | FastAPI app: `GET /healthz`, `GET /api/personas`, SSE-streaming `POST /api/chat`, `GET /metrics`. Builds the RAG engine in the `lifespan` handler and refuses to start without an index. |
-| `src/ingestion/lore_processor.py` | Loads Wookieepedia JSON and chunks it into `Document`s with title/url metadata. |
+| `src/ingestion/lore_processor.py` | Chunks the vault's notes into `Document`s with title, note type, aliases and source URL in metadata. |
+| `src/vault/` | Note format (frontmatter + `[[wikilinks]]`) and the vault loader: link resolution by title or alias, backlinks, neighbours, validation. |
+| `vault/` | The lore vault: one Markdown note per character, concept, organization, event, place or object. Open it in Obsidian. See [`vault/README.md`](vault/README.md). |
 | `src/ingestion/script_parser.py` | Parses screenplay CSV and tab-separated dialogue files into per-line `Document`s tagged by character. |
 | `src/retrieval/vector_store.py` | `VectorStoreManager` — embeddings, FAISS index creation, similarity search, save/load. |
 | `src/retrieval/hybrid_retriever.py` | Fuses dense and lexical hits with RRF, balances lore vs. character dialogue, and applies the persona filter. |
@@ -129,7 +132,8 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `frontend/src/App.tsx` | React chat UI: persona sidebar, SSE stream reader, CRT/holocron styling. |
 | `frontend/src/index.css` | Holocron theme and the custom `sith-*` palette (red, glow, obsidian, charcoal, steel), in a Tailwind v4 `@theme` block. |
 | `scripts/fetch_corpora.py` | Clones the two third-party screenplay corpora into `data/raw/`. Run this first; they are not vendored. |
-| `scripts/scrape_wookieepedia.py` | Scrapes eight Fandom pages into `data/raw/lore.json`. Refuses to overwrite the corpus if every page fails. |
+| `scripts/scrape_wookieepedia.py` | Writes vault notes from the Wookieepedia MediaWiki API: links between vault pages become `[[wikilinks]]`, infobox masters/apprentices/affiliation become typed relations. Keeps existing notes unless `--refresh`. |
+| `scripts/vault_seeds.yml` | The pages the scraper fetches, grouped by note type. |
 | `scripts/parse_scripts.py` | Normalizes OT text + prequel CSVs into `data/processed/star_wars_dialogues.json`. |
 | `scripts/synthesize_dataset.py` | Builds the instruction-tuning JSONL from dialogue + lore. |
 | `tests/` | `pytest` suite for parsers, vector store, retriever, persona manager, and Groq wrapper. |
@@ -138,11 +142,11 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/eval/cases/retrieval.json` | The frozen eval cases, each checked against corpus content that is actually in the repo. |
 | `scripts/build_index.py` | Non-interactive index build. `--incremental` re-embeds only what changed; `--require-dialogue` refuses to write a lore-only index. |
 | `scripts/run_retrieval_eval.py` | Runs the eval suite against a real index. `--min-hit-rate` / `--min-mrr` turn it into a gate. |
-| `data/raw/` | Source corpora: lore JSON, prequel CSVs, original-trilogy script text. |
+| `data/raw/` | Screenplay corpora: prequel CSVs, original-trilogy script text (fetched, not vendored). |
 | `data/processed/` | Normalized dialogue JSON and the synthesized instruction dataset. |
 | `data/vector_store/` | Generated FAISS index (gitignored). |
 | `monitoring/` | Docker Compose Prometheus + Grafana stack with file-based provisioning, including the committed dashboard. |
-| `.github/workflows/ci.yml` | CI: `ruff` + `pytest`, and `tsc -b` + `vite build`. |
+| `.github/workflows/ci.yml` | CI: `ruff` + `pytest`. |
 | `ruff.toml` | Lint config, committed so local and CI runs agree. |
 | `PROTOCOL.md` | Engineering and validation protocol (red-green-refactor, commit gatekeeping, RAG QC). |
 | `WORKPLAN.md` | Phased task breakdown, Phases 1–6. |
@@ -152,7 +156,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 ```mermaid
 flowchart TD
     subgraph Sources["Source Documents"]
-        A1["Wookieepedia lore JSON<br/>data/raw/lore.json"]
+        A1["Lore vault<br/>vault/*.md"]
         A2["Screenplay dialogue<br/>CSV + tab-separated TXT"]
     end
 
@@ -169,6 +173,7 @@ flowchart TD
     subgraph Retrieve["Retrieval — src/retrieval/hybrid_retriever.py"]
         D1["similarity_search k*3"]
         D2["Split lore vs. dialogue<br/>filter dialogue by character<br/>rebalance by lore_weight"]
+        D3["Graph expansion<br/>master/apprentice links from the vault"]
     end
 
     subgraph Prompt["Prompting — src/llm/persona_manager.py"]
@@ -202,6 +207,7 @@ flowchart TD
     G2 --> D1
     C2 --> D1
     D1 --> D2 --> E2
+    D3 --> D2
     E1 --> F
     E2 --> F
     F -- "token chunks" --> G2
@@ -216,8 +222,8 @@ flowchart TD
 
 ## How it works
 
-1. **Acquire and index.** `scripts/scrape_wookieepedia.py` pulls Fandom articles; `scripts/parse_scripts.py`
-   normalizes the film scripts. At runtime, `LoreProcessor` chunks the lore JSON and `ScriptParser` turns each
+1. **Acquire and index.** `scripts/scrape_wookieepedia.py` writes Wookieepedia articles into the `vault/` notes;
+   `scripts/parse_scripts.py` normalizes the film scripts. `LoreProcessor` chunks the vault notes and `ScriptParser` turns each
    script line into a `Document`. `VectorStoreManager` embeds everything with `all-MiniLM-L6-v2` and writes a
    FAISS index to `data/vector_store/`. The CLI does this automatically on first launch if no index is found;
    the API server only *loads* an existing one.
@@ -317,7 +323,8 @@ ones. They exist to protect one free-tier quota, not as a distributed quota syst
 
 ### 2. Fetch the screenplay corpora
 
-The dialogue half of the retriever comes from two public repositories that are **not** vendored here:
+The dialogue half of the retriever comes from two public repositories that are **not** vendored here because
+screenplay dialogue is third-party copyrighted text:
 
 ```bash
 python scripts/fetch_corpora.py
@@ -326,7 +333,7 @@ python scripts/fetch_corpora.py
 | Corpus | Upstream | Used at runtime |
 | --- | --- | --- |
 | `data/raw/star-wars-scripts/` | [gastonstat/StarWars](https://github.com/gastonstat/StarWars) | **Yes** — `src/main.py` reads `Text_files/EpisodeIV_dialogues.txt` |
-| `data/raw/prequel-scripts/` | [jcwieme/data-scripts-star-wars](https://github.com/jcwieme/data-scripts-star-wars) | No — provenance of the vendored `data/raw/prequel-csv/` |
+| `data/raw/prequel-scripts/` | [jcwieme/data-scripts-star-wars](https://github.com/jcwieme/data-scripts-star-wars) | Optional — `src/ingestion/pipeline.py` reads `5. Data CSV/star_wars_1_data.csv` (prequel dialogue) |
 
 Both directories are gitignored. Skipping this step is not fatal but it is silent in the worst way: the index
 builds lore-only, every persona's `PAST UTTERANCES` block is empty, and answers lose their voice with no
@@ -364,6 +371,39 @@ and `load()` re-verifies them before unpickling:
 An index built before this check existed has no manifest and will be refused — rebuild it with
 `python -m src.main`. Use `HOLOCRON_TRUST_INDEX=1` only for an index you deliberately took from elsewhere and
 have decided to trust.
+
+### Lore vault
+
+Lore lives in `vault/` as linked Markdown notes, not in the index. The FAISS and BM25 indexes are built from the
+notes and can always be rebuilt, so the vault is the thing to edit, review and diff:
+
+```markdown
+---
+title: Darth Plagueis
+type: character
+aliases: [Plagueis]
+source: https://starwars.fandom.com/wiki/Darth_Plagueis
+license: CC BY-SA 3.0
+species: Muun
+apprentices: ['[[Darth Sidious]]']
+affiliation: ['[[Sith]]']
+---
+
+Darth Plagueis was a Muun Dark Lord of the [[Sith]] who trained [[Darth Sidious]]...
+```
+
+- **Open `vault/` in Obsidian** for the graph view and properties. Obsidian's settings folder is gitignored.
+- **Add a page** by adding its name to `scripts/vault_seeds.yml` and running `python scripts/scrape_wookieepedia.py`.
+  Only links to pages that are in the vault become `[[wikilinks]]`, so a scrape never adds a broken link.
+- **Edit by hand** freely. `tests/test_vault_content.py` fails the build on a broken link, a malformed note or a
+  title claimed twice, and a normal scrape keeps existing notes (`--refresh` overwrites them).
+- **Licence.** Note text is from Wookieepedia under CC BY-SA 3.0; each note's `source` links its page.
+
+`src/vault` also answers graph questions (`backlinks`, `neighbors(title, depth)`, typed `relations()`,
+`related(titles, relations, depth)`, `mentioned_in(text)`). Retrieval uses the last two to follow master and
+apprentice links from the notes a question names; see §10.
+
+After editing the vault, rebuild the index (`python scripts/build_index.py`) and restart the backend.
 
 ### 4. Run the web app
 
@@ -435,13 +475,14 @@ pip install -r requirements-dev.txt && ruff check .   # the linter CI runs
 
 The first `pytest` run downloads `all-MiniLM-L6-v2` (~90 MB) and takes a few minutes; later runs are quick.
 
-`.github/workflows/ci.yml` runs three jobs on every push and pull request:
+`.github/workflows/ci.yml` runs two jobs in parallel on pushes to `master` and on pull requests:
 
-| Job | Steps | Blocking |
-| --- | --- | --- |
-| `backend` | `ruff check .`, then `pytest` on Python 3.13 | yes |
-| `frontend` | `npm ci`, `npx tsc -b`, `npx vite build` | yes |
-| `retrieval-eval` | fetch corpora, build a real index, run the retrieval eval | no — reports only |
+| Job | Steps |
+| --- | --- |
+| `lint` | `ruff check .` |
+| `test` | `pytest` on Python 3.13, with CPU-only torch |
+
+CI does not build the frontend; run `npx tsc -b && npx vite build` in `frontend/` before pushing changes there.
 
 No Groq key is needed — the wrapper tests pass an explicit mock key and the API tests use a stub LLM — but
 `GroqChatWrapper` refuses to start without *some* key, so CI supplies an obviously fake one.
@@ -450,10 +491,8 @@ No Groq key is needed — the wrapper tests pass an explicit mock key and the AP
 up whatever `pyproject.toml` sits above the checkout, which is how a clean local run and a failing CI run
 manage to coexist.
 
-`retrieval-eval` is the only job that touches real embeddings over real data. The other two never fetch a
-corpus and every retrieval test stubs the vector store, so an upstream corpus vanishing or a chunking change
-tanking recall would pass both of them. Its report lands in the run's step summary and its per-case JSON in the
-`retrieval-eval` artifact.
+CI does not measure retrieval either. It never fetches a corpus, so an upstream corpus vanishing or a chunking
+change tanking recall would pass both jobs; run the eval below by hand after changes like those.
 
 ### 7. Measure retrieval
 
@@ -466,7 +505,41 @@ python scripts/build_index.py          # or --require-dialogue to refuse a lore-
 python scripts/run_retrieval_eval.py
 ```
 
-The current scores, over an index of 1,963 chunks (3 lore, 1,960 dialogue):
+The scores of the original ten cases, over an index of 3,728 chunks (1,768 lore from the 47 vault notes, 1,960
+dialogue). These are unchanged by graph expansion. The multihop and control cases added with it, and their
+numbers, are in §10:
+
+```
+case                               hit   recall  rank  missed
+lore-sith-code-passion             yes   1.00    2
+lore-sith-code-paraphrase          yes   1.00    2
+lore-rule-of-two-bane              yes   1.00    1
+lore-rule-of-two-apprentice        NO    0.00    -     title=Rule of Two,phrase=kill the Sith Master
+lore-threepio-protocol             yes   1.00    1
+dialogue-vader-lack-of-faith       NO    0.00    -     speaker=VADER,phrase=lack of faith
+dialogue-vader-plans-interrogation yes   1.00    3
+dialogue-vader-force-is-strong     NO    0.00    -     speaker=VADER,phrase=Force is strong
+mixed-sith-philosophy-vader        yes   0.50    4     title=Code of the Sith
+persona-filter-excludes-others     yes   1.00    3
+
+  dialogue   cases=4   hit_rate=0.500 recall@k=0.500
+  lore       cases=5   hit_rate=0.800 recall@k=0.800
+  mixed      cases=1   hit_rate=1.000 recall@k=0.500
+cases=10 k=4 recall@k=0.650 hit_rate=0.700 mrr=0.392 empty=0
+```
+
+That is lower than before the vault, and for two reasons that are not regressions in the retriever:
+
+- **The suite was written against three lore pages.** With 47 notes, *"Must the Sith apprentice kill their
+  master?"* is answered by the Order 66 and Darth Bane notes, which say the same thing and outrank the Rule of
+  Two chunk the case expects. The retrieved text is right; the case names one page.
+- **Lore now fills its half of the context.** Retrieval returns `k/2` lore and `k/2` dialogue and backfills
+  from the other side when one comes up short. With three lore chunks it almost always came up short, so
+  dialogue got three or four of the four slots. Now it gets two, and *"Force is strong"*, which used to land
+  at rank 4, does not make the cut.
+
+Both are worth acting on: cases that accept any note that answers the question, and a persona-aware lore weight.
+The scores before the vault, over 1,963 chunks (3 lore, 1,960 dialogue):
 
 ```
 case                               hit   recall  rank  missed
@@ -487,7 +560,7 @@ persona-filter-excludes-others     yes   1.00    1
 cases=10 k=4 recall@k=0.850 hit_rate=0.900 mrr=0.725 empty=0
 ```
 
-How it got there, each step measured on the same suite and the same index:
+How it got there, each step measured on the same suite and the pre-vault index:
 
 | | recall@k | hit_rate | mrr |
 | --- | --- | --- | --- |
@@ -576,6 +649,66 @@ default `fetch_k=20` returns nothing, so `VectorStoreManager.search` scans the w
 given. That is honest at 1,908 chunks and it is the first thing that has to change past a few hundred thousand
 — at that size the persona filter belongs in the index, not after it.
 
+### 10. Graph expansion: following master and apprentice links
+
+*"Who trained the Sith Lord who trained Palpatine?"* names Palpatine, so every retriever ranks Darth Sidious's
+note first. The answer (Darth Tenebrous) is in Darth Plagueis's note, which shares almost no words with the
+question. Retrieval that only measures similarity to the question cannot make that hop. The vault records it
+in its `masters` / `apprentices` frontmatter.
+
+When `HybridRetriever` is given the vault (the API and CLI both give it one), lore retrieval does this:
+
+1. **Seeds.** The notes the question names by title or alias (`Vault.mentioned_in`), plus the note of the top
+   lore hit, which covers a question that describes someone without naming them.
+2. **Hops.** It follows master and apprentice links, in either direction, out to `graph_depth=2`
+   (`Vault.related`). Affiliation links are left out on purpose: they point at hubs such as *Sith* and
+   *Galactic Empire* that link to half the vault, so following them makes the search wider without aiming it.
+3. **Scoped search.** It runs a dense + BM25 search over only the notes those hops reach, the same pattern as
+   the persona-scoped search in §9.
+4. **Fusion.** It fuses that ranking into the lore ranking with weighted RRF (`graph_weight=1.0`), keeping
+   the top direct lore hit in first place.
+
+The eval has two new kinds of case. Five `multihop` cases have answers one or two lineage links from the note the
+question names. Three `lore-control-*` cases ask a plain question about a character with many lineage links
+(*"Tell me about Darth Maul"*), where expansion must not crowd out the character's own note.
+
+| | lore (incl. controls) | multihop | all 18 cases |
+| --- | --- | --- | --- |
+| k=4, no expansion (`--graph-depth 0`) | 0.875 | 0.200 | 0.611 |
+| k=4, with expansion | 0.875 | **0.400** | **0.667** |
+| k=8, no expansion | 1.000 | 0.400 | 0.778 |
+| k=8, with expansion | 1.000 | **1.000** | **0.944** |
+
+Hit rate throughout. Dialogue and mixed cases are identical with and without expansion. No case that hit before
+misses after.
+
+The control cases changed the design twice:
+
+- **First version: graph ranking fused into the whole candidate list.** That list is half dialogue, so a
+  lore-only graph ranking was competing against dialogue ranks. All three controls failed: *"Tell me about
+  Darth Maul"* came back with Sidious's note and not Maul's. The graph ranking now fuses with the lore ranking
+  only.
+- **Second version: double counting.** Both searches read the same index, so a Sidious chunk that the main
+  search had already found also came first in the graph ranking. RRF scored that as two retrievers agreeing,
+  and the controls still failed. Dropping such chunks from the graph ranking fixed the controls but cut
+  multihop back to 0.4 at k=8. The agreement was real signal: a chunk that matches the question *and* sits on
+  the lineage path is usually the answer. The rule that keeps both is to put the top direct lore hit first and
+  let the graph re-rank only the places after it.
+
+At the app's k=4, lore gets two places in the context, so expansion can add at most one chunk. That is why
+multihop stops at 0.4 there. *"What species was the master of Darth Vader's Sith Master?"* reaches Plagueis's
+note, but not the chunk that says *Muun*. Raising k, or giving lore more places when the question names no
+persona, would buy the rest, at the cost of tokens on every answer. The eval shows what that would gain; it is
+a separate decision from this change.
+
+```bash
+python scripts/run_retrieval_eval.py                    # with expansion (default)
+python scripts/run_retrieval_eval.py --graph-depth 0    # without, for comparison
+python scripts/run_retrieval_eval.py --k 8 --graph-weight 1.5
+```
+
+On the Grafana source panel, chunks that only the graph search reached appear as `retriever="graph"`.
+
 ### Other commands
 
 **Chat from the terminal:**
@@ -600,7 +733,7 @@ prompt and to the `other` label in metrics.
 **Regenerate the corpora** (only needed to rebuild raw data):
 
 ```bash
-python scripts/scrape_wookieepedia.py   # scrape Fandom lore pages -> data/raw/lore.json
+python scripts/scrape_wookieepedia.py   # Wookieepedia pages in scripts/vault_seeds.yml -> vault/*.md
 python scripts/parse_scripts.py         # normalize film scripts -> data/processed/star_wars_dialogues.json
 python scripts/synthesize_dataset.py    # build an instruction-tuning JSONL from the dialogue set
 ```

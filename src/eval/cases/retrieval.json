@@ -40,7 +40,7 @@
       "id": "lore-rule-of-two-apprentice",
       "query": "Must the Sith apprentice kill their master?",
       "corpus": "lore",
-      "expect": [{ "title": "Rule of Two", "phrase": "kill the master" }],
+      "expect": [{ "title": "Rule of Two", "phrase": "kill the Sith Master" }],
       "note": "The answer lives in a later chunk of the article than the Bane sentence, so this and the case above should hit different chunks."
     },
     {
@@ -92,6 +92,68 @@
       "corpus": "dialogue",
       "expect": [{ "speaker": "VADER" }],
       "note": "A query whose best dialogue matches are mostly spoken by Leia, Han and Tarkin. Asserts the persona filter still surfaces a Vader line rather than falling back to whoever ranked highest."
+    },
+    {
+      "id": "multihop-maul-master-master",
+      "query": "Who trained the Sith Master of Darth Maul?",
+      "corpus": "multihop",
+      "expect": [
+        { "title": "Darth Plagueis" },
+        { "title": "Darth Sidious", "phrase": "Plagueis" }
+      ],
+      "note": "Two hops: Maul -> master Sidious -> master Plagueis. The query names only Maul, so the answer sits in a note one master/apprentice edge away from the obvious hit. Either matcher is a correct answer."
+    },
+    {
+      "id": "multihop-obiwan-master-master",
+      "query": "Who was the Jedi Master of Obi-Wan Kenobi's own master?",
+      "corpus": "multihop",
+      "expect": [
+        { "title": "Qui-Gon Jinn", "phrase": "Dooku" },
+        { "title": "Dooku" }
+      ],
+      "note": "Obi-Wan -> master Qui-Gon Jinn -> master Dooku. The Qui-Gon note names Dooku as his master."
+    },
+    {
+      "id": "multihop-palpatine-master-master",
+      "query": "Who trained the Sith Lord who trained Palpatine?",
+      "corpus": "multihop",
+      "expect": [{ "title": "Darth Plagueis", "phrase": "Tenebrous" }],
+      "note": "Palpatine (an alias of Darth Sidious) -> master Plagueis, whose note names Tenebrous as his own master."
+    },
+    {
+      "id": "multihop-dooku-apprentice",
+      "query": "Who was Count Dooku's Padawan in the Jedi Order?",
+      "corpus": "multihop",
+      "expect": [{ "title": "Qui-Gon Jinn" }],
+      "note": "Dooku -> apprentice Qui-Gon Jinn. Answerable from Qui-Gon's note, which Dooku's lineage edge points at."
+    },
+    {
+      "id": "multihop-vader-grandmaster-species",
+      "query": "What species was the master of Darth Vader's Sith Master?",
+      "corpus": "multihop",
+      "expect": [{ "title": "Darth Plagueis", "phrase": "Muun" }],
+      "note": "Vader -> Sidious -> Plagueis, a Muun. Needs two lineage hops from the note the query names."
+    },
+    {
+      "id": "lore-control-maul",
+      "query": "Tell me about Darth Maul",
+      "corpus": "lore",
+      "expect": [{ "title": "Maul" }],
+      "note": "Control for graph expansion: a one-hop question about a character with lineage links. Expansion must not let Sidious's note crowd Maul's own note out of the lore slots."
+    },
+    {
+      "id": "lore-control-qui-gon",
+      "query": "Who is Qui-Gon Jinn?",
+      "corpus": "lore",
+      "expect": [{ "title": "Qui-Gon Jinn" }],
+      "note": "Control: Qui-Gon has a master and three apprentices in the vault, the most lineage edges of any note the query could name."
+    },
+    {
+      "id": "lore-control-obiwan-clone-wars",
+      "query": "What did Obi-Wan Kenobi do during the Clone Wars?",
+      "corpus": "lore",
+      "expect": [{ "title": "Obi-Wan Kenobi" }],
+      "note": "Control: the answer is in the named note, and expansion reaches four lineage neighbours who also fought in the Clone Wars."
     }
   ]
 }

@@ -88,6 +88,42 @@ def test_graph_edges_and_neighbors(vault_dir):
     assert vault.neighbors("Darth Plagueis", depth=2) == ["Darth Sidious", "Galactic Empire"]
 
 
+def test_related_follows_only_the_named_relations_in_either_direction(vault_dir):
+    write(
+        vault_dir, "characters/Maul.md",
+        {"title": "Maul", "type": "character", "masters": ["[[Darth Sidious]]"],
+         "affiliation": ["[[Galactic Empire]]"]},
+    )
+    vault = load_vault(vault_dir)
+    lineage = ("masters", "apprentices")
+
+    # Maul lists Sidious as master; nothing points back from Sidious, and the
+    # edge is still followed.
+    assert vault.related(["Darth Sidious"], lineage) == ["Darth Plagueis", "Maul"]
+    assert vault.related(["Maul"], lineage, depth=1) == ["Darth Sidious"]
+    assert vault.related(["Maul"], lineage, depth=2) == ["Darth Sidious", "Darth Plagueis"]
+    # Body links and unlisted relations are not edges here.
+    assert "Galactic Empire" not in vault.related(["Maul"], lineage, depth=3)
+    assert vault.related(["Maul"], ("affiliation",)) == ["Galactic Empire"]
+
+
+def test_related_skips_the_seeds_and_unknown_titles(vault_dir):
+    vault = load_vault(vault_dir)
+    lineage = ("masters", "apprentices")
+    assert vault.related(["Darth Sidious", "Darth Plagueis"], lineage) == []
+    assert vault.related(["No Such Note"], lineage) == []
+
+
+def test_mentioned_in_finds_titles_and_aliases_as_whole_words(vault_dir):
+    vault = load_vault(vault_dir)
+    assert vault.mentioned_in("Who trained Palpatine's master?") == ["Darth Sidious"]
+    assert set(vault.mentioned_in("darth plagueis and the galactic empire")) == {
+        "Darth Plagueis", "Galactic Empire",
+    }
+    # Part of a word is not a mention.
+    assert vault.mentioned_in("Palpatines everywhere") == []
+
+
 def test_clean_vault_validates(vault_dir):
     assert load_vault(vault_dir).validate() == []
 
