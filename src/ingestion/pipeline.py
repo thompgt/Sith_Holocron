@@ -30,7 +30,7 @@ LORE_VAULT_DIR = VAULT_DIR
 #: Third-party screenplay corpora, fetched by scripts/fetch_corpora.py. Absent
 #: these the index is lore-only and every persona's dialogue half is empty.
 OT_SCRIPT_PATH = "data/raw/star-wars-scripts/Text_files/EpisodeIV_dialogues.txt"
-PREQUEL_CSV_PATH = "data/raw/prequel-csv/star_wars_1_data.csv"
+PREQUEL_CSV_PATH = "data/raw/prequel-scripts/5. Data CSV/star_wars_1_data.csv"
 
 
 @dataclass

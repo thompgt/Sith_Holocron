@@ -323,7 +323,8 @@ ones. They exist to protect one free-tier quota, not as a distributed quota syst
 
 ### 2. Fetch the screenplay corpora
 
-The dialogue half of the retriever comes from two public repositories that are **not** vendored here:
+The dialogue half of the retriever comes from two public repositories that are **not** vendored here because
+screenplay dialogue is third-party copyrighted text:
 
 ```bash
 python scripts/fetch_corpora.py
@@ -332,7 +333,7 @@ python scripts/fetch_corpora.py
 | Corpus | Upstream | Used at runtime |
 | --- | --- | --- |
 | `data/raw/star-wars-scripts/` | [gastonstat/StarWars](https://github.com/gastonstat/StarWars) | **Yes** — `src/main.py` reads `Text_files/EpisodeIV_dialogues.txt` |
-| `data/raw/prequel-scripts/` | [jcwieme/data-scripts-star-wars](https://github.com/jcwieme/data-scripts-star-wars) | No — provenance of the vendored `data/raw/prequel-csv/` |
+| `data/raw/prequel-scripts/` | [jcwieme/data-scripts-star-wars](https://github.com/jcwieme/data-scripts-star-wars) | Optional — `src/ingestion/pipeline.py` reads `5. Data CSV/star_wars_1_data.csv` (prequel dialogue) |
 
 Both directories are gitignored. Skipping this step is not fatal but it is silent in the worst way: the index
 builds lore-only, every persona's `PAST UTTERANCES` block is empty, and answers lose their voice with no
