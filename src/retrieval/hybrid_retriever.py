@@ -8,6 +8,7 @@ from src.observability import metrics
 from src.retrieval.vector_store import VectorStoreManager
 
 if TYPE_CHECKING:
+    from src.graph import Neo4jGraph
     from src.llm.persona_manager import PersonaManager
     from src.retrieval.keyword_index import KeywordIndex
     from src.vault import Vault
@@ -86,12 +87,16 @@ class HybridRetriever:
         vault: "Vault | None" = None,
         graph_depth: int = 2,
         graph_weight: float = 1.0,
+        graph: "Vault | Neo4jGraph | None" = None,
     ):
         self.vs_manager = vector_store_manager
         # Graph expansion runs only when a vault is supplied: the index alone
         # has no edges. graph_depth=0 turns it off with the vault still loaded,
         # which is how the eval measures the difference.
         self.vault = vault
+        # Where links are followed: the vault itself, or its copy in Neo4j. The
+        # vault still matches the names in a question either way.
+        self.graph = graph if graph is not None else vault
         self.graph_depth = graph_depth
         self.graph_weight = graph_weight
         # Lexical retrieval is opt-out rather than opt-in so the eval, the API
@@ -149,7 +154,7 @@ class HybridRetriever:
         )
         if top_lore and top_lore not in seeds:
             seeds.append(top_lore)
-        return self.vault.related(seeds, GRAPH_RELATIONS, depth=self.graph_depth)
+        return self.graph.related(seeds, GRAPH_RELATIONS, depth=self.graph_depth)
 
     def _graph_search(
         self, query: str, ranked: list[Document], k: int, keyword_index

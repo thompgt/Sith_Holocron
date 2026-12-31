@@ -117,6 +117,14 @@ RETRIEVAL_SOURCE = Counter(
     ["persona", "retriever"],
 )
 
+# Falling back gives the same answers, so nothing else would show that the Neo4j
+# asked for with HOLOCRON_GRAPH=neo4j is not being used.
+GRAPH_FALLBACKS = Counter(
+    "holocron_graph_fallbacks_total",
+    "Times the in-memory vault stood in for Neo4j: once if unusable at startup, "
+    "then once per lookup during an outage.",
+)
+
 RETRIEVAL_ERRORS = Counter(
     "holocron_retrieval_errors_total",
     "retrieve() calls that raised, by exception class.",

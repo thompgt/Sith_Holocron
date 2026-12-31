@@ -763,7 +763,7 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 39
       },
@@ -785,6 +785,35 @@
               "group": "A"
             }
           }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "holocron-prometheus"
+      },
+      "id": 26,
+      "title": "Neo4j fallbacks",
+      "description": "Times the in-memory vault stood in for Neo4j. Answers stay the same, so this is the only sign that the Neo4j requested with HOLOCRON_GRAPH=neo4j is off or out of date.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(holocron_graph_fallbacks_total[$__rate_interval])",
+          "legendFormat": "fallbacks"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
         },
         "overrides": []
       }
