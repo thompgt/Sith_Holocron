@@ -74,4 +74,6 @@ def summarize_graph(results: list[dict]) -> dict:
     return {
         **means(results),
         "by_kind": {kind: means([r for r in results if r["kind"] == kind]) for kind in kinds},
+        "blind": means(blind) if (blind := [r for r in results if r["id"].startswith("blind")])
+        else None,
     }

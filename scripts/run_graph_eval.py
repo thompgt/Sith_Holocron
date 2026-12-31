@@ -36,7 +36,9 @@ def report(results: list[dict], summary: dict) -> str:
             f"{'yes' if r['one_passage'] else 'NO':<13}{', '.join(r['missed'])}"
         )
     lines.append("")
-    for name, s in [*summary["by_kind"].items(), ("all", summary)]:
+    for name, s in [*summary["by_kind"].items(), ("blind only", summary["blind"]), ("all", summary)]:
+        if s is None:
+            continue
         lines.append(
             f"{name:<14}cases={s['cases']:<4}recall={s['recall']:.3f} "
             f"complete={s['complete']:.3f} one_passage={s['one_passage']:.3f}"

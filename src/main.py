@@ -7,7 +7,7 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
 
-from src.graph import open_graph
+from src.graph import open_graph, try_answer
 from src.ingestion.pipeline import build_index, collect_documents
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
@@ -34,9 +34,10 @@ class SithHolocronCLI:
         # Initialize Retriever
         if not self.vs_manager.load():
             self._bootstrap_data()
-        vault = load_vault(VAULT_DIR)
+        self.vault = vault = load_vault(VAULT_DIR)
+        self.graph = open_graph(vault)
         self.retriever = HybridRetriever(
-            self.vs_manager, persona_manager=self.pm, vault=vault, graph=open_graph(vault)
+            self.vs_manager, persona_manager=self.pm, vault=vault, graph=self.graph
         )
 
     def _bootstrap_data(self):
@@ -99,7 +100,10 @@ class SithHolocronCLI:
 
                 # RAG Cycle
                 docs = self.retriever.retrieve(query, character=persona_key, k=4)
-                context = self.pm.format_context(docs)
+                links = try_answer(query, self.vault, self.graph)
+                if links:
+                    console.print(f"[dim]{links.reading}[/dim]")
+                context = self.pm.format_context(docs, graph_facts=links.facts() if links else None)
                 system_prompt = self.pm.get_system_prompt(persona_key)
 
                 # Streaming Response

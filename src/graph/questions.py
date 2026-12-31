@@ -13,7 +13,8 @@ with confidence is worse than no fact. The model never writes Cypher.
 import re
 from dataclasses import dataclass, field
 
-from src.graph.neo4j_graph import Neo4jGraph
+from src.graph.neo4j_graph import GraphUnavailable, Neo4jGraph
+from src.observability import metrics
 from src.vault import Vault
 
 #: Most characters listed as an answer, and most separate paths shown.
@@ -68,7 +69,13 @@ class GraphAnswer:
             head = f"{self.reading}."
         else:
             head = f"{self.reading}: {len(self.answers)} found: {', '.join(self.answers)}."
-        return "\n".join([head, *(f"- {edge.sentence()}." for edge in self.edges)])
+        lines = [head, *(f"- {edge.sentence()}." for edge in self.edges)]
+        if {"AFFILIATED_WITH", "TOOK_PART_IN"} <= {edge.kind for edge in self.edges}:
+            lines.append(
+                "- Affiliations are not dated: someone listed may have joined before or after "
+                "the event."
+            )
+        return "\n".join(lines)
 
 
 # ----------------------------------------------------------------- reading
@@ -146,17 +153,19 @@ _WORDS = [
     (r"\b(?:trains?|teach(?:es)?|taught|mentored|instructed|tutored)\b", "trained"),
     (r"\btrained up\b", "trained"),
     (r"\bpadawan learner\b|\bstudent student\b", "student"),
+    (r"\bdifferent (?!sides|factions|groups)", ""),
     (r"\b(?:largest|biggest|highest|greatest) number of\b", "most"),
     (r"\b(?:big |major |main |huge |famous |different |separate )*(?:events|battles|wars|conflicts)"
-     r"(?: events)?\b", "events"),
+     r"(?:(?: and| or)? events)?\b", "events"),
     (r"\b(?:big |major |main |different |separate )*"
      r"(?:sides|factions|organi[sz]ations|groups|affiliations|allegiances)\b", "sides"),
     (r"\b(?:anyone|anybody|everyone|everybody|someone|somebody|whoever|ones)\b", "people"),
-    (r"\b(?:characters?|people|persons?|folks?|figures?|individuals?|guys?)\b", "people"),
+    (r"\b(?:characters?|people|ppl|persons?|folks?|figures?|individuals?|guys?)\b", "people"),
 ]
 
 #: Words that carry no condition of their own.
 _FILLER = {
+    "number", "members", "member",
     "a", "actually", "again", "all", "also", "am", "an", "and", "any", "archive",
     "archives", "are", "around", "as", "at", "became", "become", "been", "being", "both",
     "but", "by", "can", "characters", "could", "count", "did", "do", "does", "during",
@@ -175,6 +184,7 @@ _FILLER = {
     "years", "you", "your",
 }
 _CONNECTING = {
+    "goes", "terms",
     "apart", "between", "bridge", "chain", "chains", "come", "common", "connect",
     "connected", "connecting", "connection", "connections", "connects", "down", "each",
     "from", "get", "go", "going", "in", "lead", "leading", "leads", "line", "lineage",
@@ -330,7 +340,7 @@ class _Reader:
         asks_for_people = re.search(
             r"\b(?:who|whom|whose|people|student|master)\b|\b(?:which|what|many|list|name) (?:the )?"
             r"(?:\w+ )?(?:JEDI|SITH)\b", self.text
-        ) or re.search(r"\b(?:which|many)\b", self.text)
+        ) or re.search(r"\b(?:which|many|any|number)\b", self.text)
         if not asks_for_people:
             return None
 
@@ -375,7 +385,7 @@ class _Reader:
         self._read_species()
         self._take(rf"(?:(?:members? of|affiliated with|part of|joined|join|"
                    rf"belong(?:s|ed)? to|belonging to|in|with) (?:the )?)?"
-                   rf"{_ORDER}(?: (?:master|lord|knight|order|people))?",
+                   rf"{_ORDER}(?: (?:master|lord|knight|order|people|members?))?",
                    lambda order: self.conditions.append(
                        Condition("affiliated", order=order.capitalize())))
         if set(self.text.split()) - _FILLER:
@@ -541,3 +551,17 @@ def answer_question(question: str, vault: Vault, graph: Neo4jGraph) -> GraphAnsw
         reading += f", with {rows[0]['number']} {noun}{' each' * (len(answers) > 1)}"
     edges = _supporting_edges(graph, answers, patterns, values)
     return GraphAnswer("most" if tops else "characters", reading, answers, edges)
+
+
+def try_answer(
+    question: str, vault: Vault | None, graph: Vault | Neo4jGraph | None
+) -> GraphAnswer | None:
+    """``answer_question`` for the chat: None when Neo4j isn't in use or fails, so
+    the question is answered from search alone, as it is without Neo4j."""
+    if vault is None or not isinstance(graph, Neo4jGraph):
+        return None
+    try:
+        return answer_question(question, vault, graph)
+    except GraphUnavailable:
+        metrics.GRAPH_FALLBACKS.inc()
+        return None
