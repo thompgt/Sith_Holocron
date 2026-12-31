@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { Map as MapIcon, MessageSquare, Send, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx, type ClassValue } from 'clsx';
@@ -28,6 +28,8 @@ interface Persona {
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+  /** Who gave this answer. Kept here because the sidebar choice can change later. */
+  persona?: string;
   /** Links looked up in the graph for this answer, when it was used. */
   links?: GraphLinks;
 }
@@ -39,6 +41,7 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [view, setView] = useState<'chat' | 'map'>('chat');
   const [entry, setEntry] = useState<string | null>(null);
 
@@ -48,12 +51,23 @@ export default function App() {
   };
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const loadPersonas = useCallback(() => {
     fetch(`${API_BASE}/api/personas`)
-      .then(res => res.json())
-      .then(data => setPersonas(data))
-      .catch(err => console.error("Error fetching personas:", err));
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        setPersonas(data);
+        setOffline(false);
+      })
+      .catch(err => {
+        console.error("Error fetching personas:", err);
+        setOffline(true);
+      });
   }, []);
+
+  useEffect(loadPersonas, [loadPersonas]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -64,7 +78,10 @@ export default function App() {
   const handleSend = async () => {
     if (!input.trim() || isTyping) return;
 
-    const userMsg: Message = { role: 'user', content: input };
+    const question = input;
+    const persona = selectedPersona;
+    let answering = false;
+    const userMsg: Message = { role: 'user', content: question };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setIsTyping(true);
@@ -73,7 +90,7 @@ export default function App() {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: input, persona: selectedPersona })
+        body: JSON.stringify({ message: question, persona })
       });
 
       if (!response.ok) {
@@ -84,7 +101,7 @@ export default function App() {
           if (typeof body.detail === 'string') detail = body.detail;
           else if (response.status === 422) detail = 'That question is too long for the Holocron.';
         } catch { /* keep the generic message */ }
-        setMessages(prev => [...prev, { role: 'assistant', content: `⚠ ${detail}` }]);
+        setMessages(prev => [...prev, { role: 'assistant', persona, content: `⚠ ${detail}` }]);
         return;
       }
 
@@ -94,12 +111,14 @@ export default function App() {
       let assistantMsg = '';
       let links: GraphLinks | undefined;
       let pending = '';
+      let finished = false;
 
-      setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+      setMessages(prev => [...prev, { role: 'assistant', persona, content: '' }]);
+      answering = true;
 
-      while (true) {
+      while (!finished) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) throw new Error('The stream ended before the answer did');
 
         // A network chunk can end mid-line or mid-character, so keep the
         // unfinished last line for the next one.
@@ -110,15 +129,20 @@ export default function App() {
         for (const line of lines) {
           if (line.startsWith('data: ')) {
             const dataStr = line.slice(6);
-            if (dataStr === '[DONE]') break;
+            if (dataStr === '[DONE]') {
+              finished = true;
+              break;
+            }
             try {
               const data = JSON.parse(dataStr);
               if (data.graph) links = data.graph;
+              // The server sends no [DONE] after an error.
+              if (data.error) finished = true;
               if (data.content || data.error) {
                 assistantMsg += data.content ?? `⚠ ${data.error}`;
               }
               if (data.graph || data.content || data.error) {
-                const message: Message = { role: 'assistant', content: assistantMsg, links };
+                const message: Message = { role: 'assistant', persona, content: assistantMsg, links };
                 setMessages(prev => [...prev.slice(0, -1), message]);
               }
             } catch { /* ignore parse errors */ }
@@ -127,6 +151,22 @@ export default function App() {
       }
     } catch (error) {
       console.error("Chat error:", error);
+      if (answering) {
+        // Keep what arrived, and say that the rest is missing.
+        setMessages(prev => {
+          const last = prev[prev.length - 1];
+          const content = `${last.content}\n\n⚠ The connection was lost before the answer finished.`.trim();
+          return [...prev.slice(0, -1), { ...last, content }];
+        });
+      } else {
+        setMessages(prev => [...prev, {
+          role: 'assistant',
+          persona,
+          content: '⚠ Cannot reach the Holocron server. Check that it is running, then send your question again.',
+        }]);
+      }
+      // Put the question back, unless something new was typed meanwhile.
+      setInput(current => current || question);
     } finally {
       setIsTyping(false);
     }
@@ -146,6 +186,12 @@ export default function App() {
 
         <div className="space-y-4">
           <p className="text-xs uppercase text-sith-red/60 font-bold mb-2">Commune with:</p>
+          {offline && (
+            <div role="alert" className="text-xs space-y-2">
+              <p>⚠ Cannot reach the Holocron server.</p>
+              <button onClick={loadPersonas} className="underline hover:text-white">Try again</button>
+            </div>
+          )}
           {personas.map(p => (
             <button
               key={p.id}
@@ -224,10 +270,10 @@ export default function App() {
                   "text-[10px] uppercase mb-1 font-bold",
                   msg.role === 'user' ? "text-sith-steel/60" : "text-sith-red/60"
                 )}>
-                  {msg.role === 'user' ? 'Acolyte' : selectedPersona}
+                  {msg.role === 'user' ? 'Acolyte' : msg.persona}
                 </div>
                 <div className={cn(
-                  "p-4 angular-box border text-sm relative",
+                  "p-4 angular-box border text-sm relative whitespace-pre-wrap",
                   msg.role === 'user' 
                     ? "bg-sith-charcoal/50 border-sith-steel/20" 
                     : "bg-sith-red/5 border-sith-red text-sith-red/90 glow-text"

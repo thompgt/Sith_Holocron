@@ -8,14 +8,14 @@ Effort: **S** = a small change, **M** = several files, **L** = a feature of its 
 
 ## 1. Fix first
 
-- [ ] **Stream parsing can drop text (S).** `App.tsx` splits each network read on
+- [x] **Stream parsing can drop text (S).** `App.tsx` splits each network read on
       newlines. An SSE frame that spans two reads fails to parse and is silently
       ignored, so words go missing. Buffer the incomplete last line between reads
       and decode with `{ stream: true }`.
-- [ ] **Old answers get relabelled (S).** Each message's label is the persona selected
+- [x] **Old answers get relabelled (S).** Each message's label is the persona selected
       *now*, so switching from Vader to Palpatine renames Vader's past answers. Store
       the persona on the message.
-- [ ] **Connection failures are invisible (S).** If the API is down, the persona list is
+- [x] **Connection failures are invisible (S).** If the API is down, the persona list is
       empty and a sent message gets no reply; both only reach the console.
 
 ## 2. Quick wins
