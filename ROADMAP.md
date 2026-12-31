@@ -74,4 +74,4 @@ Effort: **S** = a small change, **M** = several files, **L** = a feature of its 
 1. The three fixes in section 1.
 2. All six films, with Anakin separated, measured by the eval.
 3. Conversation memory, then sources.
-4. YAML personas, then the council or the graph explorer.
+4. YAML personas, then the council.
