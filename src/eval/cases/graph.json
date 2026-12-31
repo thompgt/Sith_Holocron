@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Questions about how characters relate: combined conditions, counts,",
+    "superlatives and connections. 'expect' lists the notes a full answer names.",
+    "Written, and scored without Neo4j, before the graph queries existed, so the",
+    "queries were not the reason a question is here.",
+    "",
+    "Scored by src/eval/graph_eval.py. A name counts if any of the note's aliases",
+    "appears, which is generous to ordinary search: naming Dooku somewhere is not",
+    "the same as saying he is the answer."
+  ],
+  "cases": [
+    { "id": "both-orders", "kind": "conditions", "query": "Which Sith apprentices were first trained by a Jedi?", "expect": ["Dooku", "Anakin Skywalker"] },
+    { "id": "yoda-clone-wars", "kind": "conditions", "query": "Which of Yoda's apprentices fought in the Clone Wars?", "expect": ["Dooku", "Mace Windu", "Obi-Wan Kenobi", "Anakin Skywalker"] },
+    { "id": "sidious-naboo", "kind": "conditions", "query": "Which characters trained by Darth Sidious took part in the Invasion of Naboo?", "expect": ["Maul", "Anakin Skywalker"] },
+    { "id": "jedi-tatooine", "kind": "conditions", "query": "Which Jedi come from Tatooine?", "expect": ["Anakin Skywalker", "Luke Skywalker"] },
+    { "id": "sith-non-human", "kind": "conditions", "query": "Which non-human characters belong to the Sith?", "expect": ["Darth Plagueis", "Maul"] },
+    { "id": "trained-luke-and-anakin", "kind": "conditions", "query": "Who trained both Luke Skywalker and Anakin Skywalker?", "expect": ["Obi-Wan Kenobi", "Yoda"] },
+    { "id": "count-sidious", "kind": "count", "query": "How many apprentices did Darth Sidious train?", "expect": ["Maul", "Dooku", "Anakin Skywalker"] },
+    { "id": "count-anakin-masters", "kind": "count", "query": "How many masters did Anakin Skywalker have?", "expect": ["Qui-Gon Jinn", "Obi-Wan Kenobi", "Darth Sidious", "Yoda"] },
+    { "id": "count-two-battles", "kind": "count", "query": "How many characters took part in both the Battle of Yavin and the Battle of Endor?", "expect": ["Luke Skywalker", "Anakin Skywalker", "Leia Skywalker Organa Solo", "C-3PO"] },
+    { "id": "most-apprentices", "kind": "superlative", "query": "Who trained the most apprentices?", "expect": ["Yoda"] },
+    { "id": "most-masters", "kind": "superlative", "query": "Who had the most masters?", "expect": ["Anakin Skywalker"] },
+    { "id": "most-sith-apprentices", "kind": "superlative", "query": "Which Sith trained the most apprentices?", "expect": ["Darth Sidious"] },
+    { "id": "path-yoda-vader", "kind": "connection", "query": "How is Yoda connected to Darth Vader?", "expect": ["Yoda", "Anakin Skywalker"] },
+    { "id": "path-plagueis-luke", "kind": "connection", "query": "How is Darth Plagueis connected to Luke Skywalker?", "expect": ["Darth Plagueis", "Darth Sidious", "Luke Skywalker"] },
+    { "id": "path-mace-maul", "kind": "connection", "query": "What links Mace Windu to Darth Maul?", "expect": ["Mace Windu", "Yoda", "Darth Sidious", "Maul"] }
+  ]
+}
