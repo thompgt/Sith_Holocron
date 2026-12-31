@@ -101,6 +101,31 @@ class Condition:
         }[self.kind]
 
 
+#: What can be counted for a character: (singular, plural).
+_COUNTED = {
+    "student": ("apprentice", "apprentices"),
+    "master": ("master", "masters"),
+    "events": ("event", "events"),
+    "sides": ("affiliation", "affiliations"),
+}
+
+
+@dataclass(frozen=True)
+class Measure:
+    """"The most apprentices", "at least two masters", "a single apprentice"."""
+
+    what: str  # a key of _COUNTED
+    test: str  # most | at least | exactly
+    number: int = 0
+    order: str | None = None
+
+    def words(self) -> str:
+        noun = _COUNTED[self.what][self.number != 1]
+        order = f"{self.order} " if self.order else ""
+        number = f" {self.number}" if self.test != "most" else ""
+        return f"{self.test}{number} {order}{noun}"
+
+
 #: Everyday names the vault has no alias for, or that mean the event here.
 _NICKNAMES = [
     (r"\bmace\b(?! windu)", "mace windu"),
@@ -108,35 +133,78 @@ _NICKNAMES = [
     (r"\bemperor palpatine\b", "darth sidious"),
     (r"\brebels\b", "rebel alliance"),
     (r"(?<!battle of )\b(yavin|endor)\b", r"battle of \1"),
+    (r"\bnaboo (invasion|crisis|blockade)\b", "invasion of naboo"),
+    (r"\bmustafar duel\b", "duel on mustafar"),
+    (r"\b(?:on|to|joined|for) the dark side\b(?! of)", "in the sith"),
+    (r"\b(?:who|what|how|where|that|there|everyone|everybody|anyone|anybody)'?(s|re|ve)\b",
+     lambda m: m[0].replace("'", "").removesuffix(m[1])),
 ]
 
 _WORDS = [
     (r"\b(?:apprentice|padawan|student|pupil|trainee|learner|disciple|protege)s?\b", "student"),
     (r"\b(?:master|teacher|mentor|trainer|instructor)s?\b", "master"),
     (r"\b(?:trains?|teach(?:es)?|taught|mentored|instructed|tutored)\b", "trained"),
+    (r"\btrained up\b", "trained"),
     (r"\bpadawan learner\b|\bstudent student\b", "student"),
     (r"\b(?:largest|biggest|highest|greatest) number of\b", "most"),
+    (r"\b(?:big |major |main |huge |famous |different |separate )*(?:events|battles|wars|conflicts)"
+     r"(?: events)?\b", "events"),
+    (r"\b(?:big |major |main |different |separate )*"
+     r"(?:sides|factions|organi[sz]ations|groups|affiliations|allegiances)\b", "sides"),
+    (r"\b(?:anyone|anybody|everyone|everybody|someone|somebody|whoever|ones)\b", "people"),
     (r"\b(?:characters?|people|persons?|folks?|figures?|individuals?|guys?)\b", "people"),
 ]
 
 #: Words that carry no condition of their own.
 _FILLER = {
-    "a", "all", "also", "an", "and", "any", "are", "at", "been", "both", "by", "can",
-    "characters", "did", "do", "does", "during", "ever", "fight", "fighting", "first",
-    "fought", "had", "has", "have", "how", "i", "in", "initially", "involved", "is", "join",
-    "joined", "just", "knight", "knights", "list", "lord", "lords", "many", "me", "name",
-    "named", "of", "on", "once", "originally", "out", "part", "participate", "participated",
-    "people", "played", "please", "present", "previously", "role", "s", "same", "some",
-    "take", "takes", "taking", "tell", "that", "the", "their", "them", "there", "these",
-    "they", "those", "time", "to", "took", "total", "was", "were", "what", "which", "who",
-    "whom", "whose", "with", "you",
+    "a", "actually", "again", "all", "also", "am", "an", "and", "any", "archive",
+    "archives", "are", "around", "as", "at", "became", "become", "been", "being", "both",
+    "but", "by", "can", "characters", "could", "count", "did", "do", "does", "during",
+    "else", "end", "ended", "ever", "exactly", "fight", "fighting", "fights", "find", "for",
+    "fought", "get", "give", "gone", "got", "guys", "had", "has", "have", "here", "hey",
+    "holocron", "how", "i", "identify", "if", "in", "initially", "involved", "is", "it",
+    "join", "joined", "kinda", "knight", "knights", "know", "like", "list", "lol", "lord",
+    "lords", "many", "match", "me", "name", "named", "now", "of", "ok", "okay", "old", "on",
+    "once", "one", "ones", "originally", "out", "over", "part", "participate",
+    "participated", "people", "played", "please", "present", "previously", "really", "role",
+    "s", "same", "show", "shows", "so", "star", "started", "take", "takes", "taking",
+    "tell", "that", "the", "their", "them", "there", "these", "they", "thing", "tho",
+    "those", "though", "through", "time", "times", "to", "took", "total", "trilogy",
+    "turned", "up", "us", "want", "was", "well", "went", "were", "what",
+    "whats", "which", "who", "whole", "whom", "whos", "whose", "with", "wondering", "would",
+    "years", "you", "your",
 }
 _CONNECTING = {
-    "between", "chain", "connect", "connected", "connection", "connections", "connects",
-    "from", "get", "go", "lineage", "link", "linked", "links", "path", "related",
-    "relation", "relationship", "through", "tie", "tied", "ties", "training", "via",
+    "apart", "between", "bridge", "chain", "chains", "come", "common", "connect",
+    "connected", "connecting", "connection", "connections", "connects", "down", "each",
+    "from", "get", "go", "going", "in", "lead", "leading", "leads", "line", "lineage",
+    "link", "linked", "linking", "links", "master", "other", "path", "related", "relation",
+    "relationship", "separate", "separates", "step", "steps", "student", "teaching",
+    "through", "tie", "tied", "ties", "trace", "trained", "training", "via", "what", "wise",
+}
+#: One of these must be there for a question to be about a connection.
+_LINKING = {
+    "between", "chain", "chains", "connect", "connected", "connecting", "connection",
+    "connections", "connects", "get", "lineage", "line", "link", "linked", "linking", "links",
+    "path", "related", "relation", "relationship", "tie", "tied", "ties", "trace",
 }
 _ORDER = r"(JEDI|SITH)"
+_NUMBERS = {
+    "one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "multiple": 2, "several": 3,
+}
+_NUMBER = rf"([1-9]|{'|'.join(_NUMBERS)})"
+#: (pattern, code, amount to add), most specific first.
+_AMOUNTS = [
+    (rf"\b(?:more than|over) {_NUMBER}\b", "QG", 1),
+    (rf"\bat least {_NUMBER}\b", "QG", 0),
+    (rf"\b{_NUMBER} or more\b", "QG", 0),
+    (rf"\b(?:exactly|only|just) (?:ever )?(?:a )?{_NUMBER}\b", "QE", 0),
+    (rf"\bonly (?:ever )?(?:had|trained|took on) (?:a )?{_NUMBER}\b", "trained QE", 0),
+    # "Who had two masters?" is not asking who had no more than two.
+    (rf"\b(?:like |about |a )?{_NUMBER} (?=(?:JEDI |SITH )?(?:student|master|events|sides)\b)",
+     "QG", 0),
+]
 _TERM = r"T(\d+)"
 
 
@@ -191,11 +259,11 @@ class _Reader:
     def _taught_in(self, order: str) -> None:
         self.conditions.append(Condition("taught_in", order=order.capitalize()))
 
-    def _reduce_terms(self) -> None:
+    def reduce_terms(self) -> None:
         """"the master of Maul" and "Maul's master" become one term each."""
         rules = [
             # Maul's (Sith) master
-            (rf"{_TERM} s (?:(?:own|first|former|old|other) )*(?:{_ORDER} )?(master|student)",
+            (rf"{_TERM} s (?:(?:own|former|old|other) )*(?:{_ORDER} )?(master|student)",
              lambda m: (m[1], m[3], m[2])),
             # the (Sith) master of Maul
             (rf"(?:the |a )?(?:{_ORDER} )?(master|student) of {_TERM}(?! and)",
@@ -218,32 +286,49 @@ class _Reader:
         """The two characters, when the question asks what connects them."""
         words = set(self.text.split())
         terms = [w for w in self.text.split() if re.fullmatch(_TERM, w)]
-        if len(terms) != 2 or not words & (_CONNECTING - {"from", "through", "training", "get", "go"}):
+        if len(terms) != 2 or not words & _LINKING:
             return None
         if words - _FILLER - _CONNECTING - set(terms):
             return None
         first, second = (self.terms[int(t[1:])][0] for t in terms)
         return (first, second) if first != second else None
 
-    def most(self) -> tuple[str, str | None] | None:
-        """("student" | "master", order) when the question asks who had the most."""
-        found = []
-        asks = r"(?:the )?(?:most|more)"
-        end = r"(?: than (?:anyone|anybody|any other)(?: else)?)?"
-        self._take(rf"trained {asks} (?:{_ORDER} )?(?:student|people){end}",
-                   lambda order: found.append(("student", order)))
-        self._take(rf"trained {asks} {_ORDER}{end}", lambda order: found.append(("student", order)))
-        self._take(rf"{asks} (?:{_ORDER} )?(master|student){end}",
-                   lambda order, role: found.append((role, order)))
-        if len(found) != 1:
-            return None
-        role, order = found[0]
-        return role, order.capitalize() if order else None
+    def read_measures(self) -> list[Measure]:
+        """Every count the question asks about, such as "more than one master"."""
+        found: list[Measure] = []
+        # First turn each amount into one word: QM (most), QG2 (two or more), QE1
+        # (exactly one). Simple steps rather than one clever pattern, which could
+        # take exponential time on a long message.
+        for pattern, code, extra in _AMOUNTS:
+            def to_code(match, code=code, extra=extra):
+                number = match[1]
+                return f"{code}{int(_NUMBERS.get(number, number)) + extra}" + " " * match[0].endswith(" ")
+
+            self.text = re.sub(pattern, to_code, self.text)
+        self.text = re.sub(r"\b(?:the )?(?:most|more)\b", "QM", self.text)
+
+        def add(what):
+            def handle(code, number, order=None):
+                test = {"M": "most", "G": "at least", "E": "exactly"}[code]
+                order = order.capitalize() if order else None
+                found.append(Measure(what, test, int(number or 0), order))
+
+            return handle
+
+        amount = r"Q([MGE])(\d*)"
+        end = r"(?: (?:out of|than|of) (?:any other|all|people)(?: people)?(?: else)?)?"
+        self._take(rf"(?:trained )?{amount} (?:{_ORDER} )?student{end}", add("student"))
+        self._take(rf"trained {amount} (?:{_ORDER}|people){end}", add("student"))
+        self._take(rf"(?:trained (?:by|under) )?{amount} (?:{_ORDER} )?master{end}", add("master"))
+        self._take(rf"trained (?:by|under) {amount} (?:{_ORDER} )?people{end}", add("master"))
+        self._take(rf"{amount} (?:of )?(?:the |these |those )?events{end}", add("events"))
+        self._take(rf"{amount} (?:of )?(?:the |these |those )?sides{end}", add("sides"))
+        return found
 
     def read_conditions(self) -> list[Condition] | None:
         """Every condition in the question, or None if any of it isn't understood."""
         asks_for_people = re.search(
-            r"\b(?:who|whom|whose|people|student|master)\b|\b(?:which|many|list|name) (?:the )?"
+            r"\b(?:who|whom|whose|people|student|master)\b|\b(?:which|what|many|list|name) (?:the )?"
             r"(?:\w+ )?(?:JEDI|SITH)\b", self.text
         ) or re.search(r"\b(?:which|many)\b", self.text)
         if not asks_for_people:
@@ -256,13 +341,15 @@ class _Reader:
         def pair(role):
             return lambda a, b: (self._walk(a, role), self._walk(b, role))
 
+        self._take(rf"{_ORDER} training", self._taught_in)
         article = r"(?:a |an |the )?"
         rank = r"(?: (?:master|lord|student|knight))?"
         self._take(rf"trained by (?:both )?{article}{_ORDER}{rank} and (?:then |later )?"
                    rf"(?:by )?{article}{_ORDER}{rank}", both)
-        self._take(rf"trained (?:by|as) {article}{_ORDER}{rank}", self._taught_in)
-        self._take(rf"trained by (?:both )?{_TERM} and (?:by )?{_TERM}", pair("student"))
-        self._take(rf"trained by {_TERM}", lambda t: self._walk(t, "student"))
+        self._take(rf"(?:first |originally |initially )?trained (?:by|as|in|under) {article}{_ORDER}{rank}(?: ways| arts)?",
+                   self._taught_in)
+        self._take(rf"trained (?:by|under) (?:both )?{_TERM} and (?:by |under )?{_TERM}", pair("student"))
+        self._take(rf"trained (?:by|under) {_TERM}", lambda t: self._walk(t, "student"))
         self._take(rf"(student|master) of (?:both )?{_TERM} and {_TERM}",
                    lambda role, a, b: pair(role)(a, b))
         self._take(rf"(?:{_ORDER} )?(student|master) (?:did|does|do|has|had|have) {_TERM}"
@@ -283,10 +370,11 @@ class _Reader:
         self._take(rf"(?:{place}) (?:planet )?P(\d+)", self._titled("from"))
         self._take(r"E(\d+)", self._titled("event"))
         self._take(r"(?:(?:members?|part) of|affiliated with|belong(?:s|ed)? to|belonging to|served|"
-                   r"serving|worked for|loyal to|in|with|joined|for) (?:the )?O(\d+)",
+                   r"serving|worked for|work for|serve|loyal to|in|with|joined|joining|join|for) (?:the )?O(\d+)",
                    self._titled("affiliated"))
         self._read_species()
-        self._take(rf"(?:(?:members? of|affiliated with|belong(?:s|ed)? to|belonging to) (?:the )?)?"
+        self._take(rf"(?:(?:members? of|affiliated with|part of|joined|join|"
+                   rf"belong(?:s|ed)? to|belonging to|in|with) (?:the )?)?"
                    rf"{_ORDER}(?: (?:master|lord|knight|order|people))?",
                    lambda order: self.conditions.append(
                        Condition("affiliated", order=order.capitalize())))
@@ -349,10 +437,20 @@ def _pattern(condition: Condition, values: _Values) -> tuple[str, str]:
     }[condition.kind]
 
 
+def _counted(measure: Measure, values: _Values) -> str:
+    """The links of ``c`` that ``measure`` counts."""
+    if measure.what == "events":
+        return "(c)-[:TOOK_PART_IN]->()"
+    if measure.what == "sides":
+        return "(c)-[:AFFILIATED_WITH]->()"
+    link = _trained(measure.order, values)
+    return f"(c)-{link}->()" if measure.what == "student" else f"(c)<-{link}-()"
+
+
 def _where(patterns: list[tuple[str, str]]) -> str:
     return " AND ".join(
         f"EXISTS {{ MATCH {pattern} WHERE {rule} }}" for pattern, rule in patterns
-    ) or "true"
+    )
 
 
 def _supporting_edges(
@@ -407,41 +505,39 @@ def answer_question(question: str, vault: Vault, graph: Neo4jGraph) -> GraphAnsw
     reader = _Reader(question, vault)
     if ends := reader.connection():
         return _connect(graph, *ends)
-    reader._reduce_terms()
-    most = reader.most()
+    reader.reduce_terms()
+    measures = reader.read_measures()
     conditions = reader.read_conditions()
-    if conditions is None or not (conditions or most):
+    if conditions is None or not (conditions or measures):
         return None
+    tops = [measure for measure in measures if measure.test == "most"]
+    if len(tops) > 1:
+        return None
+
     values = _Values()
     patterns = [_pattern(condition, values) for condition in conditions]
-    described = " and ".join(c.words() for c in conditions)
-
-    if most is None:
-        rows = graph.read(
-            f"MATCH (c:Character) WHERE {_where(patterns)} "
-            "RETURN c.title AS title ORDER BY title LIMIT $limit",
-            **values.named, limit=MAX_ANSWERS,
-        )
-        answers = [row["title"] for row in rows]
-        kind, reading = "characters", f"Characters in the archive ({described})"
-    else:
-        role, order = most
-        where = _where(patterns)
-        link = _trained(order, values)
-        counted = f"(c)-{link}->()" if role == "student" else f"(c)<-{link}-()"
-        rows = graph.read(
-            f"MATCH (c:Character) WHERE {where} "
-            f"RETURN c.title AS title, COUNT {{ {counted} }} AS n ORDER BY n DESC, title",
-            **values.named,
-        )
-        top = rows[0]["n"] if rows else 0
-        answers = [row["title"] for row in rows if row["n"] == top and top]
+    rules = [_where(patterns)] if patterns else []
+    for measure in measures:
+        counted = _counted(measure, values)
         patterns.append((counted, "true"))
-        noun = "apprentice" if role == "student" else "master"
-        number = f"{top} {noun}{'s' * (top != 1)}{' each' * (len(answers) > 1)}"
-        among = f", among characters {described}" if described else ""
-        training = f" in {order} training" if order else ""
-        kind, reading = "most", f"Most {noun}s in the archive{training}{among} ({number})"
-    if not answers:
+        if measure.test != "most":
+            sign = "=" if measure.test == "exactly" else ">="
+            rules.append(f"COUNT {{ {counted} }} {sign} {values.add(measure.number)}")
+    number = f"COUNT {{ {_counted(tops[0], values)} }}" if tops else "0"
+    rows = graph.read(
+        f"MATCH (c:Character) WHERE {' AND '.join(rules) or 'true'} "
+        f"RETURN c.title AS title, {number} AS number ORDER BY number DESC, title LIMIT $limit",
+        **values.named, limit=MAX_ANSWERS,
+    )
+    if tops:
+        rows = [row for row in rows if row["number"] and row["number"] == rows[0]["number"]]
+    if not rows:
         return None
-    return GraphAnswer(kind, reading, answers, _supporting_edges(graph, answers, patterns, values))
+    answers = [row["title"] for row in rows]
+    described = " and ".join(part.words() for part in (*conditions, *measures))
+    reading = f"Characters in the archive ({described})"
+    if tops:
+        noun = _COUNTED[tops[0].what][rows[0]["number"] != 1]
+        reading += f", with {rows[0]['number']} {noun}{' each' * (len(answers) > 1)}"
+    edges = _supporting_edges(graph, answers, patterns, values)
+    return GraphAnswer("most" if tops else "characters", reading, answers, edges)
