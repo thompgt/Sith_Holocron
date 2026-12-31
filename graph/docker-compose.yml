@@ -1,0 +1,38 @@
+# Optional Neo4j Community Edition (free, GPLv3) holding a copy of the lore
+# vault's graph. The vault stays the source of truth: this database can be
+# deleted at any time and rebuilt with scripts/load_graph.py.
+#
+#   docker compose -f graph/docker-compose.yml up -d --wait
+#   python scripts/load_graph.py
+#   Browser: http://localhost:7474  (neo4j / holocron-local)
+#   docker compose -f graph/docker-compose.yml down      # add -v to delete the data
+
+name: holocron-graph
+
+services:
+  neo4j:
+    image: neo4j:2026.10.2
+    container_name: holocron-neo4j
+    # No restart policy on purpose: it runs only when asked to.
+    ports:
+      # Loopback only: the default password is in this file.
+      - '127.0.0.1:7474:7474'
+      - '127.0.0.1:7687:7687'
+    environment:
+      NEO4J_AUTH: neo4j/${HOLOCRON_NEO4J_PASSWORD:-holocron-local}
+      # The vault is tiny; these keep the Java process from sizing itself to the host.
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 64m
+      NEO4J_dbms_usage__report_enabled: 'false'
+    mem_limit: 1g
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://localhost:7474 || exit 1']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  neo4j-data:

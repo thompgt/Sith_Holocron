@@ -14,6 +14,7 @@ langchain-text-splitters==1.1.2    # RecursiveCharacterTextSplitter
 langchain-huggingface==1.2.2       # HuggingFaceEmbeddings
 sentence-transformers==5.5.1       # all-MiniLM-L6-v2 runs through this
 faiss-cpu==1.14.2
+neo4j==6.4.1                       # driver for the optional graph (HOLOCRON_GRAPH=neo4j)
 
 # --- generation ----------------------------------------------------------
 langchain-groq==1.1.3              # openai/gpt-oss-120b on Groq
