@@ -28,6 +28,14 @@ masters:
 apprentices:
 - '[[Anakin Skywalker]]'
 - '[[Luke Skywalker]]'
+training:
+- master: '[[Yoda]]'
+  order: Jedi
+  period: before 44 BBY
+  note: early training, before he was a Padawan
+- master: '[[Qui-Gon Jinn]]'
+  order: Jedi
+  period: 44–32 BBY
 ---
 
 Obi-Wan Kenobi was a legendary Force-sensitive human male Jedi Master who served on the Jedi High Council during the final years of the Republic Era. As a High Jedi General, Kenobi served in the Grand Army of the Republic that fought against the Separatist Droid Army during the [[Clone Wars]], and was nicknamed "the Negotiator." Kenobi, however, was forced into exile as a result of the Great Jedi Purge initiated by the Republic's own clone troopers when Republic Supreme Chancellor, secretly [[Darth Sidious]], implemented [[Order 66]]. As a mentor, Kenobi was responsible for training two members of the Skywalker family, [[Anakin Skywalker|Anakin]] and [[Luke Skywalker]], both of whom served in turn as his Padawan in the ways of [[The Force|the Force]].

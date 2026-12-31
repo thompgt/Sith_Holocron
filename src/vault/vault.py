@@ -12,7 +12,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from src.vault.note import Note, NoteError, parse_note
+from src.vault.note import Note, NoteError, link_targets, parse_note
 
 #: Where the committed vault lives, relative to the repo root.
 VAULT_DIR = "vault"
@@ -133,14 +133,24 @@ class Vault:
         matched is skipped, so "Darth Sidious" does not also count as a mention
         of a note aliased "Sidious" twice over. Case-insensitive, like links.
         """
-        found: dict[str, None] = {}
+        return self.tag_mentions(text)[1]
+
+    def tag_mentions(self, text: str) -> tuple[str, list[str]]:
+        """``text`` as plain words with each note named in it replaced by its number.
+
+        "Who trained Maul?" -> ("who trained @0", ["Maul"]), so a caller can read
+        the sentence without knowing any names.
+        """
+        found: list[str] = []
         consumed = _padded_words(text)
         for name in sorted(self._index, key=len, reverse=True):
             needle = _padded_words(name)
             if needle.strip() and needle in consumed:
-                found.setdefault(self._index[name], None)
-                consumed = consumed.replace(needle, " ")
-        return list(found)
+                title = self._index[name]
+                if title not in found:
+                    found.append(title)
+                consumed = consumed.replace(needle, f" @{found.index(title)} ")
+        return consumed.strip(), found
 
     def adjacency(self) -> dict[str, set[str]]:
         """Undirected link graph: title -> titles linked from or to it."""
@@ -179,7 +189,69 @@ class Vault:
             for title, targets in self.unresolved_links().items()
             for target in targets
         ]
+        return problems + self._relation_problems()
+
+    def training_pairs(self) -> set[tuple[str, str]]:
+        """Every (master, apprentice) recorded on either note's lists."""
+        pairs = set()
+        for title, note in self.notes.items():
+            relations = note.relations()
+            for name in relations.get("masters", []):
+                if hit := self.resolve(name):
+                    pairs.add((hit.title, title))
+            for name in relations.get("apprentices", []):
+                if hit := self.resolve(name):
+                    pairs.add((title, hit.title))
+        return pairs
+
+    def _relation_problems(self) -> list[str]:
+        """Rules about what the typed links mean. Free Neo4j can't enforce them."""
+        problems = []
+        described = []
+        for title, note in self.notes.items():
+            for entry in note.meta.training:
+                hit = self._linked(entry.master)
+                if hit is None:
+                    problems.append(f"{title}: training master {entry.master!r} is not a note link")
+                else:
+                    described.append((hit.title, title))
+            if note.meta.participants and note.meta.type != "event":
+                problems.append(f"{title}: only an event can have participants")
+            seen = set()
+            for entry in note.meta.participants:
+                hit = self._linked(entry.who)
+                if hit is None or hit.meta.type != "character":
+                    problems.append(f"{title}: participant {entry.who!r} is not a character link")
+                elif hit.title in seen:
+                    problems.append(f"{title}: {hit.title} is listed twice in participants")
+                else:
+                    seen.add(hit.title)
+        pairs = self.training_pairs()
+        for master, apprentice in sorted(pairs | set(described)):
+            if {self.notes[master].meta.type, self.notes[apprentice].meta.type} != {"character"}:
+                problems.append(f"{master} -> {apprentice}: only a character can train a character")
+            if master == apprentice:
+                problems.append(f"{master} is listed as their own master")
+        problems += [
+            f"{apprentice}: no training entry for {master}, so nothing says whether it was "
+            "Jedi or Sith"
+            for master, apprentice in sorted(pairs - set(described))
+        ]
+        problems += [
+            f"{apprentice}: training by {master} is not in either note's masters or apprentices"
+            for master, apprentice in sorted(set(described) - pairs)
+        ]
+        problems += [
+            f"{apprentice}: training by {master} is described twice"
+            for master, apprentice in sorted(set(described))
+            if described.count((master, apprentice)) > 1
+        ]
         return problems
+
+    def _linked(self, value: str) -> Note | None:
+        """The note a frontmatter value links to, or None."""
+        targets = link_targets(value)
+        return self.resolve(targets[0]) if len(targets) == 1 else None
 
 
 def load_vault(root: str | Path = VAULT_DIR) -> Vault:

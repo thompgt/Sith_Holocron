@@ -2,6 +2,7 @@
 
     python scripts/run_graph_eval.py              # ordinary search
     python scripts/run_graph_eval.py --k 8
+    python scripts/run_graph_eval.py --graph neo4j   # with the graph's facts added
 
 Needs a built index, but no API key: no LLM is called.
 """
@@ -20,6 +21,8 @@ from src.eval.graph_eval import (  # noqa: E402
     score_graph_case,
     summarize_graph,
 )
+from src.graph import GraphUnavailable, Neo4jGraph, answer_question  # noqa: E402
+from src.graph.neo4j_graph import connect  # noqa: E402
 from src.retrieval.hybrid_retriever import HybridRetriever  # noqa: E402
 from src.retrieval.vector_store import VectorStoreManager  # noqa: E402
 from src.vault import VAULT_DIR, load_vault  # noqa: E402
@@ -45,6 +48,12 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cases", default=GRAPH_CASES_PATH)
     parser.add_argument("--k", type=int, nargs="+", default=[4], help="passages per question")
+    parser.add_argument(
+        "--graph",
+        choices=("vault", "neo4j"),
+        default="vault",
+        help="neo4j adds the graph's facts as one more passage, as the chat does",
+    )
     parser.add_argument("--json", dest="json_path", help="also write the results here")
     args = parser.parse_args(argv)
 
@@ -56,6 +65,29 @@ def main(argv=None) -> int:
         return 2
     retriever = HybridRetriever(manager, vault=vault)
 
+    answers = {}
+    if args.graph == "neo4j":
+        graph = Neo4jGraph(connect())
+        try:
+            graph.check(vault)
+            answers = {case.id: answer_question(case.query, vault, graph) for case in cases}
+        except GraphUnavailable as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        for case in cases:
+            answer = answers[case.id]
+            print(f"{case.id}: {answer.reading if answer else 'NOT UNDERSTOOD'}")
+        # A connection may pass through others; every other answer must be exact.
+        wrong = [
+            case.id
+            for case in cases
+            if (answer := answers[case.id])
+            and answer.kind != "connection"
+            and set(answer.answers) != set(case.expect)
+        ]
+        understood = sum(answer is not None for answer in answers.values())
+        print(f"\nunderstood {understood} of {len(cases)}; wrong answers: {wrong or 'none'}\n")
+
     out = {}
     for k in args.k:
         results = []
@@ -65,6 +97,8 @@ def main(argv=None) -> int:
                 f"{doc.metadata.get('title', '')}: {doc.page_content}"
                 for doc in retriever.retrieve(case.query, k=k)
             ]
+            if answer := answers.get(case.id):
+                passages.insert(0, answer.facts())
             results.append(score_graph_case(case, passages, vault))
         summary = summarize_graph(results)
         out[k] = {"summary": summary, "results": results}

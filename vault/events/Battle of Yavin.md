@@ -9,6 +9,17 @@ aliases:
 source: https://starwars.fandom.com/wiki/Battle_of_Yavin
 license: CC BY-SA 3.0
 canon: true
+participants:
+- who: '[[Luke Skywalker]]'
+  role: destroyed the Death Star
+- who: '[[Anakin Skywalker]]'
+  role: as Darth Vader; led the TIE fighter defence
+- who: '[[Leia Skywalker Organa Solo]]'
+  role: with the Rebel leaders
+- who: '[[Wilhuff Tarkin]]'
+  role: commanded the Death Star; died there
+- who: '[[C-3PO]]'
+  role: with the Rebels on Yavin 4
 ---
 
 The Battle of Yavin, also known as the Battle of the Death Star or the Miracle of Yavin, was a major and decisive battle of the Galactic Civil War, in which the [[Alliance to Restore the Republic|Rebel Alliance]] was able to destroy the Death Star and was seen as one of the first major victories over the [[Galactic Empire]].

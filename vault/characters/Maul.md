@@ -17,6 +17,10 @@ affiliation:
 - '[[Sith]]'
 masters:
 - '[[Darth Sidious]]'
+training:
+- master: '[[Darth Sidious]]'
+  order: Sith
+  period: until 32 BBY
 ---
 
 Maul was a Force-sensitive Dathomirian Zabrak male who was apprenticed to the Sith Lord [[Darth Sidious]], and after his defeat by the [[Jedi]] [[Obi-Wan Kenobi]], he established himself as a crime lord during the [[Clone Wars]] and the Imperial Era. The renegade Sith Lord was a formidable warrior, driven by hatred against the Jedi and his former Sith Master.

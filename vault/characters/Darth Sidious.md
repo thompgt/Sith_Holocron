@@ -27,10 +27,12 @@ affiliation:
 masters:
 - '[[Darth Plagueis]]'
 apprentices:
-- '[[Wilhuff Tarkin]]'
 - '[[Maul]]'
 - '[[Dooku]]'
 - '[[Anakin Skywalker]]'
+training:
+- master: '[[Darth Plagueis]]'
+  order: Sith
 ---
 
 Darth Sidious, born Sheev Palpatine and also simply known as the Emperor, was a human male Dark Lord of the Sith and Emperor of the [[Galactic Empire]], with his reign lasting from 19 BBY to 4 ABY. Rising to power in the Galactic Senate as the senator of [[Naboo]], the secretive Sith Lord cultivated two identities, Sidious and Palpatine, using both to further his political career and deceive his way into accomplishing his goal. He orchestrated the fall of the [[Galactic Republic]] and the [[Jedi Order]] through the [[Clone Wars]], and then established his reign over the galaxy which lasted until his death at the [[Battle of Endor]]. However, the [[Dark side of the Force|dark side of the Force]] gave rise to powers which allowed him to escape death, seeking further immortality until the Emperor was eventually permanently destroyed and killed during the Battle of Exegol by Rey, his granddaughter born from his Strand-Cast clone son Dathan and his daughter-in-law Miramir.

@@ -7,6 +7,11 @@ source: https://starwars.fandom.com/wiki/Duel_on_Mustafar
 license: CC BY-SA 3.0
 canon: true
 date: 19 BBY
+participants:
+- who: '[[Anakin Skywalker]]'
+  role: as Darth Vader; defeated
+- who: '[[Obi-Wan Kenobi]]'
+  role: won the duel
 ---
 
 The Duel on Mustafar, also known as the Battle on Mustafar, was a lightsaber duel where [[Anakin Skywalker]], now the recently apprenticed Sith Lord, Darth Vader, fought his former Jedi Master and best friend, [[Obi-Wan Kenobi]], on the planet [[Mustafar]] in the Outer Rim. After learning of Skywalker's downfall with Grand Master [[Yoda]] at the Jedi Temple, Kenobi arrived on Mustafar, where he attempted to reason with the fallen Jedi, not believing the Sith Master known as [[Darth Sidious]], revealed to be Emperor Palpatine, had taken control of Skywalker's mind fully. However, Vader no longer cared for their friendship, and quickly claimed that Kenobi was his enemy; the pair then ignited their [[Lightsaber|lightsabers]] and locked blades, fighting through the murder scene in the Klegger Corp Mining Facility, where Vader had recently slaughtered the members of the Separatist Council, the leadership body of the Confederacy of Independent Systems.

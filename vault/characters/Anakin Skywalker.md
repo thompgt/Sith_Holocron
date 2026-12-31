@@ -29,6 +29,20 @@ masters:
 - '[[Obi-Wan Kenobi]]'
 - '[[Darth Sidious]]'
 - '[[Yoda]]'
+training:
+- master: '[[Qui-Gon Jinn]]'
+  order: Jedi
+  period: 32 BBY
+  note: Qui-Gon found him and died before training him formally
+- master: '[[Obi-Wan Kenobi]]'
+  order: Jedi
+  period: from 32 BBY
+- master: '[[Yoda]]'
+  order: Jedi
+  note: listed in the infobox; the article text does not describe it
+- master: '[[Darth Sidious]]'
+  order: Sith
+  period: 19 BBY – 4 ABY
 ---
 
 Anakin Skywalker was a legendary Force-sensitive human male who was a Jedi Knight of the [[Galactic Republic]] and the prophesied [[Chosen One]] of the [[Jedi Order]], destined to bring balance to [[The Force|the Force]]. Also known as "Ani" during his childhood, Skywalker earned the moniker "Hero With No Fear" from his accomplishments in the [[Clone Wars]]. His alter ego, Darth Vader, the Dark Lord of the Sith, was created when Skywalker turned to the [[Dark side of the Force|dark side of the Force]], pledging his allegiance to the Sith Lord [[Darth Sidious]] at the end of the Republic Era.

@@ -1,7 +1,8 @@
 """Scrape Wookieepedia pages into the lore vault as linked Markdown notes.
 
     python scripts/scrape_wookieepedia.py              # add notes that are missing
-    python scripts/scrape_wookieepedia.py --refresh    # re-scrape every seed page
+    python scripts/scrape_wookieepedia.py --refresh    # re-scrape every seed page,
+                                                       # keeping reviewed links
     python scripts/scrape_wookieepedia.py --only Yoda  # one page
 
 Reads the page list from scripts/vault_seeds.yml and writes one note per page
@@ -25,7 +26,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.vault import VAULT_DIR, render_note  # noqa: E402
+from src.vault import VAULT_DIR, render_note, split_frontmatter  # noqa: E402
 
 API = "https://starwars.fandom.com/api.php"
 WIKI = "https://starwars.fandom.com/wiki/"
@@ -64,6 +65,14 @@ RELATION_TARGET_TYPES = {
 
 #: Infobox fields kept as plain text properties.
 TEXT_SOURCES = ("species", "homeworld", "born", "died", "founded", "dissolved", "date", "outcome")
+
+#: Properties reviewed or added by hand. A refresh keeps them exactly as the
+#: note has them, including a link that was removed: the infoboxes list Tarkin as
+#: Sidious's apprentice, for instance.
+REVIEWED_FIELDS = (
+    "masters", "apprentices", "affiliation", "related", "training", "participants",
+    "species", "known_by",
+)
 
 FOLDERS = {
     "character": "characters", "concept": "concepts", "organization": "organizations",
@@ -286,6 +295,15 @@ def html_to_note(
     return meta, "\n\n".join(body)
 
 
+def keep_reviewed(meta: dict, path: Path) -> dict:
+    """``meta`` with the reviewed properties of the note already at ``path``."""
+    old, _ = split_frontmatter(path.read_text(encoding="utf-8"))
+    kept = {name: value for name, value in meta.items() if name not in REVIEWED_FIELDS}
+    merged = kept | {name: old[name] for name in REVIEWED_FIELDS if name in old}
+    # The old order first, so a refresh shows only real changes in a diff.
+    return {name: merged[name] for name in [*old, *merged] if name in merged}
+
+
 # ---------------------------------------------------------------------- main
 
 
@@ -348,6 +366,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  no article text found for {title}; not written", file=sys.stderr)
             failed += 1
             continue
+        if path.exists():
+            meta = keep_reviewed(meta, path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(render_note(meta, body), encoding="utf-8", newline="\n")
         written += 1

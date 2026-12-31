@@ -11,7 +11,14 @@ import os
 import pytest
 from neo4j.exceptions import ServiceUnavailable
 
-from src.graph import GraphUnavailable, Neo4jGraph, load_graph, neo4j_graph, open_graph
+from src.graph import (
+    GraphUnavailable,
+    Neo4jGraph,
+    graph_data,
+    load_graph,
+    neo4j_graph,
+    open_graph,
+)
 from src.observability import metrics
 from src.vault import load_vault, render_note
 
@@ -85,10 +92,11 @@ def test_without_a_fallback_an_outage_is_an_error(vault):
 
 
 def test_both_sides_of_a_training_link_become_one_edge(vault):
-    nodes, edges = neo4j_graph._graph_data(vault)
+    nodes, edges = graph_data(vault)
     assert len(nodes) == len(vault.notes)
-    assert edges["TRAINED"].count(["Darth Sidious", "Maul"]) == 1
-    assert ["Maul", "Darth Sidious"] not in edges["TRAINED"]
+    pairs = [(start, end) for start, end, _ in edges["TRAINED"]]
+    assert pairs.count(("Darth Sidious", "Maul")) == 1
+    assert ("Maul", "Darth Sidious") not in pairs
 
 
 # ------------------------------------------------------------ real Neo4j

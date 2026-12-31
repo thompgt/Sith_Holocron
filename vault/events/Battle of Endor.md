@@ -8,6 +8,17 @@ source: https://starwars.fandom.com/wiki/Battle_of_Endor
 license: CC BY-SA 3.0
 canon: true
 date: 4 ABY
+participants:
+- who: '[[Luke Skywalker]]'
+  role: confronted Vader and the Emperor
+- who: '[[Anakin Skywalker]]'
+  role: as Darth Vader; killed the Emperor and died
+- who: '[[Darth Sidious]]'
+  role: as Emperor; killed by Vader
+- who: '[[Leia Skywalker Organa Solo]]'
+  role: fought with the ground forces
+- who: '[[C-3PO]]'
+  role: with the strike team; won over the Ewoks
 ---
 
 The Battle of Endor, also known as the Mission to Endor, the assault on the second Death Star, or the attack on the second Death Star, was a major and decisive battle of the Galactic Civil War, one in which the [[Alliance to Restore the Republic]] shattered the rule of the [[Galactic Empire]] and saw the destruction of the DS-2 Death Star II Mobile Battle Station and the deaths of [[Darth Sidious]] and [[Anakin Skywalker|Darth Vader]]. The triumph of the Alliance over the Empire, and the void left in the wake of the Emperor's demise, gave the Alliance the opportunity to give rise to the New Republic, which ultimately prevailed over the Empire in the Battle of Jakku one year later. The legacy of the Battle of Endor reverberated for decades after the fighting ended, including into the brewing war between the Imperial-inspired First Order and the Resistance that arose to combat it.

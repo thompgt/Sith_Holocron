@@ -5,6 +5,11 @@ aliases: []
 source: https://starwars.fandom.com/wiki/Grand_Inquisitor
 license: CC BY-SA 3.0
 canon: true
+species: Pau'an
+affiliation:
+- '[[Jedi Order]]'
+- '[[Inquisitorius]]'
+- '[[Galactic Empire]]'
 ---
 
 Grand Inquisitor, also known as Master of the Inquisitorius, was a title used by the highest-ranking Inquisitor of the [[Galactic Empire]] and leader of the [[Inquisitorius]]. The Pau'an male and former Jedi Temple Guard known only as the Grand Inquisitor held the office and was ranked above other operatives, such as the Third Sister, who coveted his position.

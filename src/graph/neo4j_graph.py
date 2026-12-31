@@ -11,11 +11,11 @@ import logging
 import os
 import time
 
-from neo4j import READ_ACCESS, Driver, GraphDatabase
+from neo4j import READ_ACCESS, Driver, GraphDatabase, unit_of_work
 from neo4j.exceptions import DriverError, Neo4jError
 
 from src.observability import metrics
-from src.vault import Vault
+from src.vault import Vault, link_targets
 
 logger = logging.getLogger(__name__)
 
@@ -33,18 +33,29 @@ RELATIONSHIPS = {
 #: does not add a connection timeout to every question.
 RETRY_AFTER_SECONDS = 60
 
+#: Every query here takes milliseconds once Neo4j is warm, but the first ones
+#: after a start took over 2 seconds.
+QUERY_TIMEOUT_SECONDS = 10
+
 
 class GraphUnavailable(RuntimeError):
     """Neo4j can't be used: unreachable, never loaded, or loaded from other notes."""
 
 
-def _graph_data(vault: Vault) -> tuple[list[dict], dict[str, list[list[str]]]]:
-    """The vault as node properties, and as [start, end] title pairs by type."""
+#: Relationships from a character to a node that isn't a note.
+SPECIES = "OF_SPECIES"
+
+
+def graph_data(vault: Vault) -> tuple[list[dict], dict[str, list[list]]]:
+    """The vault as node properties, and as [start, end, properties] by type."""
     nodes = []
-    edges: dict[str, set[tuple[str, str]]] = {kind: set() for kind, _ in RELATIONSHIPS.values()}
-    edges["LINKS_TO"] = set()
+    edges: dict[str, dict[tuple[str, str], dict]] = {
+        kind: {} for kind, _ in RELATIONSHIPS.values()
+    }
+    edges |= {"FROM": {}, SPECIES: {}, "TOOK_PART_IN": {}, "LINKS_TO": {}}
     for title, note in vault.notes.items():
-        extra = note.meta.model_extra or {}
+        species = note.species_name() if note.meta.type == "character" else None
+        home = vault.resolve(note.meta.homeworld) if note.meta.homeworld else None
         nodes.append(
             {
                 "title": title,
@@ -53,8 +64,8 @@ def _graph_data(vault: Vault) -> tuple[list[dict], dict[str, list[list[str]]]]:
                 "source": note.meta.source,
                 "license": note.meta.license,
                 "canon": note.meta.canon,
-                "species": str(extra["species"]) if extra.get("species") else None,
-                "homeworld": str(extra["homeworld"]) if extra.get("homeworld") else None,
+                "species": note.meta.species,
+                "homeworld": note.meta.homeworld,
             }
         )
         for name, targets in note.relations().items():
@@ -62,29 +73,55 @@ def _graph_data(vault: Vault) -> tuple[list[dict], dict[str, list[list[str]]]]:
             for target in targets:
                 hit = vault.resolve(target)
                 if hit is not None and hit.title != title:
-                    edges[kind].add((title, hit.title) if outward else (hit.title, title))
-        edges["LINKS_TO"].update((title, target) for target in vault.outgoing(title))
-    return nodes, {kind: [list(pair) for pair in sorted(pairs)] for kind, pairs in edges.items()}
+                    edges[kind][(title, hit.title) if outward else (hit.title, title)] = {}
+        if species:
+            edges[SPECIES][title, species] = {}
+        if home is not None and home.meta.type == "place" and note.meta.type == "character":
+            edges["FROM"][title, home.title] = {}
+        for entry in note.meta.participants:
+            for name in link_targets(entry.who):
+                if hit := vault.resolve(name):
+                    edges["TOOK_PART_IN"][hit.title, title] = {"role": entry.role}
+        edges["LINKS_TO"].update({(title, target): {} for target in vault.outgoing(title)})
+    # After the loop: either note may list the pair, but only the apprentice's
+    # note says what the training was.
+    for title, note in vault.notes.items():
+        for entry in note.meta.training:
+            for name in link_targets(entry.master):
+                hit = vault.resolve(name)
+                if hit is not None and (hit.title, title) in edges["TRAINED"]:
+                    edges["TRAINED"][hit.title, title] = entry.model_dump(
+                        exclude={"master"}, exclude_none=True
+                    )
+    return nodes, {
+        kind: [[*pair, properties] for pair, properties in sorted(pairs.items())]
+        for kind, pairs in edges.items()
+    }
 
 
-def _fingerprint(nodes: list[dict], edges: dict[str, list[list[str]]]) -> str:
+def _fingerprint(nodes: list[dict], edges: dict[str, list[list]]) -> str:
     return hashlib.sha256(json.dumps([nodes, edges], sort_keys=True).encode()).hexdigest()
 
 
 def _replace_graph(tx, nodes, edges, fingerprint) -> None:
     # Only what this loader made, in case the database holds something else too.
-    tx.run("MATCH (n) WHERE n:Note OR n:GraphBuild DETACH DELETE n").consume()
+    tx.run("MATCH (n) WHERE n:Note OR n:Species OR n:GraphBuild DETACH DELETE n").consume()
     for label in {node["type"] for node in nodes}:
         # Safe to format: the type is one of the vault's fixed NoteType values.
         tx.run(
             f"UNWIND $nodes AS node CREATE (n:Note:{label.capitalize()}) SET n = node",
             nodes=[node for node in nodes if node["type"] == label],
         ).consume()
+    tx.run(
+        "UNWIND $names AS name CREATE (:Species {name: name})",
+        names=sorted({name for _, name, _ in edges[SPECIES]}),
+    ).consume()
     for kind, pairs in edges.items():
+        end = "(b:Species {name: pair[1]})" if kind == SPECIES else "(b:Note {title: pair[1]})"
         tx.run(
             "UNWIND $pairs AS pair "
-            "MATCH (a:Note {title: pair[0]}), (b:Note {title: pair[1]}) "
-            f"CREATE (a)-[:{kind}]->(b)",
+            f"MATCH (a:Note {{title: pair[0]}}), {end} "
+            f"CREATE (a)-[r:{kind}]->(b) SET r = pair[2]",
             pairs=pairs,
         ).consume()
     tx.run("CREATE (:GraphBuild {fingerprint: $fingerprint})", fingerprint=fingerprint).consume()
@@ -92,10 +129,13 @@ def _replace_graph(tx, nodes, edges, fingerprint) -> None:
 
 def load_graph(driver: Driver, vault: Vault) -> dict[str, int]:
     """Replace the graph with ``vault``'s, in one transaction. Returns the counts."""
-    nodes, edges = _graph_data(vault)
+    nodes, edges = graph_data(vault)
     with driver.session() as session:
         session.run(
             "CREATE CONSTRAINT note_title IF NOT EXISTS FOR (n:Note) REQUIRE n.title IS UNIQUE"
+        ).consume()
+        session.run(
+            "CREATE CONSTRAINT species_name IF NOT EXISTS FOR (n:Species) REQUIRE n.name IS UNIQUE"
         ).consume()
         session.execute_write(_replace_graph, nodes, edges, _fingerprint(nodes, edges))
     return {"Note": len(nodes), **{kind: len(pairs) for kind, pairs in edges.items()}}
@@ -132,15 +172,13 @@ class Neo4jGraph:
             ).records
         except (DriverError, Neo4jError) as e:
             raise GraphUnavailable(f"Neo4j is not reachable: {e}") from e
-        if [r["fingerprint"] for r in records] != [_fingerprint(*_graph_data(vault))]:
+        if [r["fingerprint"] for r in records] != [_fingerprint(*graph_data(vault))]:
             raise GraphUnavailable(
                 "Neo4j was not loaded from the current vault; run python scripts/load_graph.py"
             )
 
     def related(self, titles: list[str], relations: tuple[str, ...], depth: int = 1) -> list[str]:
         """Notes within ``depth`` typed links of any of ``titles``, nearest first."""
-        if self.fallback is not None and time.monotonic() < self._retry_at:
-            return self._fall_back(titles, relations, depth)
         # Relationship types and path lengths can't be query parameters. Both are
         # safe to format: the types come from RELATIONSHIPS, the depth is an int.
         kinds = "|".join(sorted({RELATIONSHIPS[name][0] for name in relations}))
@@ -150,20 +188,30 @@ class Neo4jGraph:
             "RETURN note.title AS title, min(length(path)) AS hops ORDER BY hops, title"
         )
         try:
-            with self.driver.session(default_access_mode=READ_ACCESS) as session:
-                return session.execute_read(
-                    lambda tx: [r["title"] for r in tx.run(query, titles=titles)]
-                )
-        except (DriverError, Neo4jError) as e:
+            return [row["title"] for row in self.read(query, titles=titles)]
+        except GraphUnavailable:
             if self.fallback is None:
-                raise GraphUnavailable(f"Neo4j lookup failed: {e}") from e
-            logger.warning("Neo4j lookup failed, using the vault: %s", e)
-            self._retry_at = time.monotonic() + RETRY_AFTER_SECONDS
-            return self._fall_back(titles, relations, depth)
+                raise
+            metrics.GRAPH_FALLBACKS.inc()
+            return self.fallback.related(titles, relations, depth=depth)
 
-    def _fall_back(self, titles, relations, depth) -> list[str]:
-        metrics.GRAPH_FALLBACKS.inc()
-        return self.fallback.related(titles, relations, depth=depth)
+    def read(self, query: str, **parameters) -> list[dict]:
+        """Run a read-only query. Raises GraphUnavailable, without waiting for
+        the database again if it failed in the last RETRY_AFTER_SECONDS."""
+        if self.fallback is not None and time.monotonic() < self._retry_at:
+            raise GraphUnavailable("Neo4j failed a moment ago")
+
+        @unit_of_work(timeout=QUERY_TIMEOUT_SECONDS)
+        def work(tx):
+            return [record.data() for record in tx.run(query, parameters)]
+
+        try:
+            with self.driver.session(default_access_mode=READ_ACCESS) as session:
+                return session.execute_read(work)
+        except (DriverError, Neo4jError) as e:
+            logger.warning("Neo4j lookup failed: %s", e)
+            self._retry_at = time.monotonic() + RETRY_AFTER_SECONDS
+            raise GraphUnavailable(f"Neo4j lookup failed: {e}") from e
 
 
 def open_graph(vault: Vault) -> "Vault | Neo4jGraph":
