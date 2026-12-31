@@ -7,6 +7,19 @@ aliases:
 source: https://starwars.fandom.com/wiki/Invasion_of_Naboo
 license: CC BY-SA 3.0
 canon: true
+participants:
+- who: '[[Qui-Gon Jinn]]'
+  role: Jedi envoy; killed by Maul
+- who: '[[Obi-Wan Kenobi]]'
+  role: Jedi Padawan; defeated Maul
+- who: '[[Maul]]'
+  role: fought the Jedi; defeated
+- who: '[[Padmé Amidala Naberrie]]'
+  role: Queen of Naboo
+- who: '[[Darth Sidious]]'
+  role: planned the invasion
+- who: '[[Anakin Skywalker]]'
+  role: destroyed the droid control ship
 ---
 
 The Invasion of Naboo, also known as the Naboo conflict, the Naboo Crisis, the siege of Naboo, and the occupation of Naboo was a pivotal planetary war on [[Naboo]] initiated by the Trade Federation in 32 BBY during the Great Peace. The conflict began with the Trade Federation's weeklong blockade of Naboo, before escalating when Naboo's capital city, as well as its surrounding regions, were conquered by the Federation Army's battle droids. Both the Royal House of Naboo and the Federation were members of the [[Galactic Republic]], which sparked a political debacle within Galactic Senate. However, the Federation was secretly in league with the [[Sith]] led by the Sith Lord [[Darth Sidious]], who was also Naboo's senator Sheev Palpatine. The Dark Lord intended to use the crisis as a pretext to remove the Supreme Chancellor Finis Valorum from office and have himself elected in his place as Chancellor.

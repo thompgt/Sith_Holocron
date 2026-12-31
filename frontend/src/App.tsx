@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { Send, Zap } from 'lucide-react';
+import { Map as MapIcon, MessageSquare, Send, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import LoreMap from './LoreMap';
+import { detail, verb, type GraphLinks } from './graph';
 
 // --- Config ---
 // Set VITE_API_URL at build time to point the UI at a non-local backend; see
@@ -26,6 +28,8 @@ interface Persona {
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+  /** Links looked up in the graph for this answer, when it was used. */
+  links?: GraphLinks;
 }
 
 // --- Main Component ---
@@ -35,6 +39,13 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [view, setView] = useState<'chat' | 'map'>('chat');
+  const [entry, setEntry] = useState<string | null>(null);
+
+  const openEntry = (id: string) => {
+    setEntry(id);
+    setView('map');
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,6 +92,8 @@ export default function App() {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let assistantMsg = '';
+      let links: GraphLinks | undefined;
+      let pending = '';
 
       setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
 
@@ -88,8 +101,11 @@ export default function App() {
         const { value, done } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
+        // A network chunk can end mid-line or mid-character, so keep the
+        // unfinished last line for the next one.
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split('\n');
+        pending = lines.pop() ?? '';
         
         for (const line of lines) {
           if (line.startsWith('data: ')) {
@@ -97,13 +113,13 @@ export default function App() {
             if (dataStr === '[DONE]') break;
             try {
               const data = JSON.parse(dataStr);
+              if (data.graph) links = data.graph;
               if (data.content || data.error) {
                 assistantMsg += data.content ?? `⚠ ${data.error}`;
-                setMessages(prev => {
-                  const updated = [...prev];
-                  updated[updated.length - 1].content = assistantMsg;
-                  return updated;
-                });
+              }
+              if (data.graph || data.content || data.error) {
+                const message: Message = { role: 'assistant', content: assistantMsg, links };
+                setMessages(prev => [...prev.slice(0, -1), message]);
               }
             } catch { /* ignore parse errors */ }
           }
@@ -147,13 +163,31 @@ export default function App() {
           ))}
         </div>
 
+        <div className="mt-8 space-y-2">
+          {([['chat', 'Chat', MessageSquare], ['map', 'Lore map', MapIcon]] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              onClick={() => setView(id)}
+              aria-pressed={view === id}
+              className={cn(
+                "w-full flex items-center gap-2 p-2 text-sm border",
+                view === id ? "border-sith-red text-sith-red" : "border-transparent hover:text-white"
+              )}
+            >
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </div>
+
         <div className="mt-auto pt-8 border-t border-sith-red/20 text-[10px] text-sith-red/40 italic">
           Power resides in the Dark Side.
         </div>
       </div>
 
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col relative">
+      {view === 'map' && <LoreMap apiBase={API_BASE} selected={entry} onSelect={setEntry} />}
+
+      {/* Main Chat Area. Hidden, not removed, so an answer keeps arriving. */}
+      <div className={cn("flex-1 flex flex-col relative", view === 'map' && "hidden")}>
         {/* Background Atmosphere */}
         <div className="absolute inset-0 flex items-center justify-center opacity-5 pointer-events-none">
           <div className="w-[500px] h-[500px] rounded-full bg-sith-red blur-[120px]" />
@@ -200,6 +234,24 @@ export default function App() {
                 )}>
                   {msg.content}
                 </div>
+                {msg.links && (
+                  <details className="mt-2 text-xs max-w-full">
+                    <summary className="cursor-pointer">
+                      From the archive's links ({msg.links.edges.length})
+                    </summary>
+                    <p className="mt-2 opacity-80">{msg.links.reading}</p>
+                    <ul className="mt-2 space-y-1">
+                      {msg.links.edges.map(e => (
+                        <li key={`${e.source}|${e.kind}|${e.target}`}>
+                          <button className="underline" onClick={() => openEntry(e.source)}>{e.source}</button>
+                          {' '}{verb(e)}{' '}
+                          <button className="underline" onClick={() => openEntry(e.target)}>{e.target}</button>
+                          {detail(e) && <span className="opacity-80"> ({detail(e)})</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </motion.div>
             ))}
           </AnimatePresence>

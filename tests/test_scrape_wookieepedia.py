@@ -5,7 +5,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from scrape_wookieepedia import html_to_note, note_filename, pick_aliases  # noqa: E402
+from scrape_wookieepedia import (  # noqa: E402
+    html_to_note,
+    keep_reviewed,
+    note_filename,
+    pick_aliases,
+)
+
+from src.vault import render_note  # noqa: E402
 
 PAGE = """
 <div class="mw-parser-output">
@@ -109,3 +116,16 @@ def test_poems_and_lists_are_kept_but_navigation_is_not():
     assert "- Taught by [[Darth Sidious|Sidious]]\n- Recited by acolytes" in body
     assert "Contents" not in body
     assert "Some comic" not in body
+
+
+def test_a_refresh_keeps_reviewed_links_and_removals(tmp_path):
+    path = tmp_path / "Tarkin.md"
+    old = {"title": "Tarkin", "type": "character", "homeworld": "Old",
+           "training": [{"master": "[[Yoda]]", "order": "Jedi"}]}
+    path.write_text(render_note(old, "Text."), encoding="utf-8")
+    scraped = {"title": "Tarkin", "type": "character", "homeworld": "Eriadu",
+               "masters": ["[[Darth Sidious]]"]}
+    kept = keep_reviewed(scraped, path)
+    assert "masters" not in kept
+    assert kept["training"] == old["training"]
+    assert kept["homeworld"] == "Eriadu"

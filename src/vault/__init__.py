@@ -8,6 +8,7 @@ from src.vault.note import (
     link_targets,
     parse_note,
     render_note,
+    split_frontmatter,
     strip_wikilinks,
 )
 from src.vault.vault import VAULT_DIR, Vault, load_vault
@@ -23,5 +24,6 @@ __all__ = [
     "load_vault",
     "parse_note",
     "render_note",
+    "split_frontmatter",
     "strip_wikilinks",
 ]

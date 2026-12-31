@@ -17,7 +17,8 @@ def vault_dir(tmp_path):
     write(
         tmp_path, "characters/Darth Sidious.md",
         {"title": "Darth Sidious", "type": "character", "aliases": ["Palpatine"],
-         "masters": ["[[Darth Plagueis]]"]},
+         "masters": ["[[Darth Plagueis]]"],
+         "training": [{"master": "[[Darth Plagueis]]", "order": "Sith"}]},
         "Sidious ruled the [[Galactic Empire|Empire]] and betrayed [[Darth Plagueis]].",
     )
     write(
@@ -173,3 +174,42 @@ def test_missing_vault_is_empty_not_an_error(tmp_path):
 def test_orphans_are_listed(vault_dir):
     write(vault_dir, "places/Exegol.md", {"title": "Exegol", "type": "place"}, "Hidden world.")
     assert load_vault(vault_dir).orphans() == ["Exegol"]
+
+
+# ------------------------------------------------- what the typed links mean
+
+
+def lineage(tmp_path, *, masters=("[[Sidious]]",), training=(), sidious_type="character", **event):
+    write(tmp_path, "Sidious.md", {"title": "Sidious", "type": sidious_type})
+    write(tmp_path, "Maul.md", {"title": "Maul", "type": "character", "masters": list(masters),
+                                "training": list(training)})
+    if event:
+        write(tmp_path, "Duel.md", {"title": "Duel", "type": "event", **event})
+    return load_vault(tmp_path).validate()
+
+
+SITH = {"master": "[[Sidious]]", "order": "Sith"}
+
+
+def test_a_described_training_link_is_valid(tmp_path):
+    assert lineage(tmp_path, training=[SITH]) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({}, "no training entry for Sidious"),
+        ({"training": [SITH, SITH]}, "described twice"),
+        ({"training": [SITH], "masters": []}, "not in either note's"),
+        ({"training": [{**SITH, "master": "Sidious"}]}, "not a note link"),
+        ({"training": [{**SITH, "order": "Nightsister"}]}, "order"),
+        ({"training": [{**SITH, "perod": "32 BBY"}]}, "perod"),
+        ({"training": [SITH], "sidious_type": "place"}, "only a character can train"),
+        ({"training": [SITH], "participants": [{"who": "[[Duel]]", "role": "x"}]},
+         "not a character link"),
+        ({"training": [SITH], "participants": [{"who": "[[Maul]]", "role": "x"}] * 2},
+         "listed twice"),
+    ],
+)
+def test_a_link_that_makes_no_sense_is_reported(tmp_path, change, problem):
+    assert problem in "\n".join(lineage(tmp_path, **change))

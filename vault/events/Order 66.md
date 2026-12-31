@@ -11,6 +11,15 @@ source: https://starwars.fandom.com/wiki/Order_66
 license: CC BY-SA 3.0
 canon: true
 date: 32 BBY
+participants:
+- who: '[[Darth Sidious]]'
+  role: gave the order
+- who: '[[Anakin Skywalker]]'
+  role: as Darth Vader; led the attack on the Jedi Temple
+- who: '[[Yoda]]'
+  role: survived it
+- who: '[[Obi-Wan Kenobi]]'
+  role: survived it
 ---
 
 Order 66, also known as Clone Protocol 66, Protocol 66, or simply "the Order," was one of the top-secret contingency orders that identified all [[Jedi]] as traitors to the [[Galactic Republic]] and, therefore, subject to summary execution by the Grand Army of the Republic. The order was programmed into the Grand Army clone troopers through behavioral modification biochips implanted in their brains from creation, making it almost impossible for the clones to disobey the command to turn against their Jedi Generals. The Kaminoan scientists who designed the clone troopers believed it was only to be used as a contingency protocol against renegade Jedi. In secret, Order 66 was the means by which the [[Sith]] intended to bring about the long-awaited fall of the [[Jedi Order]].

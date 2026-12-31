@@ -8,6 +8,25 @@ aliases:
 source: https://starwars.fandom.com/wiki/Clone_Wars
 license: CC BY-SA 3.0
 canon: true
+participants:
+- who: '[[Anakin Skywalker]]'
+  role: Jedi General
+- who: '[[Obi-Wan Kenobi]]'
+  role: Jedi General
+- who: '[[Yoda]]'
+  role: Jedi General
+- who: '[[Mace Windu]]'
+  role: Jedi General
+- who: '[[Dooku]]'
+  role: led the Separatists
+- who: '[[Darth Sidious]]'
+  role: secretly controlled both sides
+- who: '[[Maul]]'
+  role: crime lord fighting both Sith and Jedi
+- who: '[[Padmé Amidala Naberrie]]'
+  role: Republic senator who sought peace
+- who: '[[Wilhuff Tarkin]]'
+  role: Republic Navy officer
 ---
 
 The Clone Wars (22–19 BBY) were a galaxy-spanning conflict between the [[Galactic Republic]] and the Confederacy of Independent Systems, which had seceded from the Republic. Also referred to singularly as the Clone War, they were named after the clone troopers used by the Grand Army of the Republic against the Separatist Droid Army. Due to the high volume of battle droids deployed in the conflict, the war would also be known as the Droid War. Furthermore, the existence of the Confederacy granted the conflict other names, such as the Separatist War, Separatist rebellion, and Separatist uprising. With both clones and droids being fielded in enormous numbers by each respective side, they were the largest military forces in galactic history, and fighting between them swept through the galaxy for three, nearly four, years.

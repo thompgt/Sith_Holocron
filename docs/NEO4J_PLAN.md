@@ -179,22 +179,56 @@ There is no score improvement at this stage.
 
 ### 3. Model more meaning
 
-- [ ] Review the 16 training pairs; add `order` and `period`.
-- [ ] Add `Species`, homeworld and event participation.
-- [ ] Extend the Pydantic model and vault tests to cover the new fields.
-- [ ] Add eval cases for combined conditions, counts and paths **before** writing the
+- [x] Review the 16 training pairs; add `order` and `period`.
+- [x] Add `Species`, homeworld and event participation.
+- [x] Extend the Pydantic model and vault tests to cover the new fields.
+- [x] Add eval cases for combined conditions, counts and paths **before** writing the
       queries, and record the score without Neo4j.
+
+**What the review changed**
+
+| Link | Decision | Why |
+| --- | --- | --- |
+| Sidious → Tarkin | Removed | The note describes a political patron, not a teacher |
+| Luke → Leia | Added | Her note says she trained as her brother's apprentice |
+| Qui-Gon → Yoda | Kept, with a note | Qui-Gon's spirit taught him, after death |
+| Yoda → Mace Windu | Kept, with a note | Infobox only; his Padawan master was Cyslin Myr |
+| Yoda → Anakin | Kept, with a note | Infobox only |
+| Grand Inquisitor | Species and affiliations added | They were in the text but not the infobox |
+
+`period` is left out where the notes don't say.
 
 **Done when** the new cases beat the vault-only score and no existing case gets worse.
 If they don't, stop here and keep the vault.
 
+**Result:** passed. On 62 questions at `k=4`, the passages name 98% of the expected
+characters, against 30% with search alone. **That is not the score to expect on new
+questions.** The first version answered all 15 questions written beforehand, but
+understood 0 of 20 written by someone who hadn't seen it. After a rework it understood 19
+of a new 30, with 17 right, and ignored all 15 that only looked similar. Both sets have
+since been used to improve it, so the next fair test needs new questions.
+
+**Known limits**
+
+- Affiliations have no dates, so "Which Sith fought in the Invasion of Naboo?" includes
+  Anakin. The prompt says so.
+- Some affiliations are infobox noise: Leia and C-3PO are listed under the Empire.
+- `known_by` is still unused, so there is no `KNOWS` relationship.
+
 ### 4. Use it in the app
 
-- [ ] Fixed query templates chosen by question type. Avoid letting the model write
-      Cypher freely; if that is added later, use a read-only path, a timeout and a
-      row limit.
-- [ ] Give the model the path as facts, and show it under the answer.
-- [ ] Lore explorer in the React app.
+- [x] Fixed query templates chosen by question type. The model never writes Cypher. The
+      queries are read-only, with a timeout and a row limit.
+- [x] Give the model the path as facts, and show it under the answer.
+- [x] Lore explorer in the React app.
+
+**Result:** a question is answered from the graph only when every word is understood;
+otherwise the chat works as before. A new kind of question takes 1 to 3.5 seconds the
+first time after Neo4j starts, then 0.1 to 0.2 seconds. The map reads the notes, so it
+works without Neo4j.
+
+**Next, if it's worth it:** let the model turn a question into the same conditions,
+checked before use. That would cover more wordings, for one more Groq call per question.
 
 ### 5. Optional
 

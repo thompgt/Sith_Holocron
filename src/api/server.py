@@ -11,15 +11,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
-from starlette.concurrency import iterate_in_threadpool
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
-from src.graph import open_graph
+from src.graph import Neo4jGraph, explorer_graph, open_graph, try_answer
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
-from src.vault import VAULT_DIR, load_vault
+from src.vault import VAULT_DIR, Vault, load_vault
 
 # --- configuration ------------------------------------------------------
 
@@ -204,6 +204,9 @@ class Engine:
     retriever: HybridRetriever
     llm: GroqChatWrapper
     vs_manager: VectorStoreManager
+    vault: Vault | None = None
+    #: Neo4j when it is in use, else the vault itself.
+    graph: Vault | Neo4jGraph | None = None
 
 
 #: Populated by the lifespan handler. None until startup succeeds, which is what
@@ -230,16 +233,19 @@ def build_engine() -> Engine:
         )
 
     vault = load_vault(VAULT_DIR)
+    graph = open_graph(vault)
     return Engine(
         pm=pm,
         # The vault supplies the lineage edges graph expansion follows. A
         # missing vault loads as empty, which turns expansion off rather than
         # failing startup: the index alone still answers.
         retriever=HybridRetriever(
-            vs_manager, persona_manager=pm, vault=vault, graph=open_graph(vault)
+            vs_manager, persona_manager=pm, vault=vault, graph=graph
         ),
         llm=GroqChatWrapper(),
         vs_manager=vs_manager,
+        vault=vault,
+        graph=graph,
     )
 
 
@@ -323,6 +329,13 @@ async def get_personas():
     ]
 
 
+@app.get("/api/graph")
+def get_graph():
+    """The lore map: every note, and the typed links between them."""
+    active = require_engine()
+    return explorer_graph(active.vault) if active.vault else {"nodes": [], "edges": []}
+
+
 def client_error_message(error: Exception) -> str:
     """What the browser is told when generation fails mid-stream."""
     # groq.RateLimitError, matched by name so this module does not import the
@@ -351,7 +364,11 @@ async def chat(request: ChatRequest, http_request: Request):
 
     try:
         docs = active.retriever.retrieve(request.message, character=request.persona, k=4)
-        context = active.pm.format_context(docs)
+        # In a thread, because a query waits on the network.
+        links = await run_in_threadpool(
+            try_answer, request.message, active.vault, active.graph
+        )
+        context = active.pm.format_context(docs, graph_facts=links.facts() if links else None)
         system_prompt = active.pm.get_system_prompt(request.persona)
     except Exception as e:
         # This half runs before StreamingResponse, so a failure here is a real
@@ -371,6 +388,9 @@ async def chat(request: ChatRequest, http_request: Request):
         first_token_seen = False
         completed = False
         try:
+            if links:
+                # Sent first, so the links are on screen while the answer is written.
+                yield f"data: {json.dumps({'graph': {'reading': links.reading, 'edges': [vars(e) for e in links.edges]}})}\n\n"
             # llm.stream_chat is a synchronous generator, and each next() blocks
             # on the network. Iterating it directly inside an async def would
             # block the event loop for the whole response: a second caller would

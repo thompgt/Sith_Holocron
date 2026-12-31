@@ -20,6 +20,13 @@ affiliation:
 - '[[Galactic Empire]]'
 - '[[Alliance to Restore the Republic]]'
 - '[[Jedi Order]]'
+masters:
+- '[[Luke Skywalker]]'
+training:
+- master: '[[Luke Skywalker]]'
+  order: Jedi
+  period: 4–5 ABY
+  note: she ended her training when her son was born
 ---
 
 Leia Skywalker Organa Solo was a Force-sensitive human Alderaanian female politician, [[Jedi]], and military leader who served in the [[Alliance to Restore the Republic]] during the Imperial Era and the New Republic and Resistance in the subsequent New Republic Era. Shortly after birth on Polis Massa, she was adopted into the House of Organa—the Alderaanian royal family—and was raised as Princess Leia Organa of Alderaan, a planet in the Core Worlds known for its dedication to pacifism. The princess was raised as the daughter of Senator Bail Prestor Organa and his wife, Queen Breha Organa, making her the heir to the Alderaanian monarchy. Instilled with the values of her adopted homeworld, Organa devoted her life to the restoration of democracy by opposing authoritarian regimes, such as the [[Galactic Empire]] and the First Order.

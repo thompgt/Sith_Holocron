@@ -73,7 +73,7 @@ CONSTRAINTS:
 """
         return prompt
 
-    def format_context(self, docs: list[Document]) -> str:
+    def format_context(self, docs: list[Document], graph_facts: str | None = None) -> str:
         """
         Formats retrieved documents into a structured context string for the LLM.
         """
@@ -87,7 +87,15 @@ CONSTRAINTS:
                 title = doc.metadata.get("title", "Lore")
                 lore_snippets.append(f"Source [{title}]: {doc.page_content}")
 
-        context_str = "--- LORE CONTEXT ---\n"
+        context_str = ""
+        if graph_facts:
+            context_str += (
+                "--- ARCHIVE LINKS ---\n"
+                "Looked up in the archive for this question. Base the answer on these names and "
+                "do not add others. The archive describes only some characters, so do not claim "
+                f"the list is complete.\n{graph_facts}\n\n"
+            )
+        context_str += "--- LORE CONTEXT ---\n"
         context_str += "\n".join(lore_snippets) if lore_snippets else "No relevant lore found."
 
         context_str += "\n\n--- PAST UTTERANCES (FOR STYLISTIC REFERENCE) ---\n"

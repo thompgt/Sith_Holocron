@@ -28,6 +28,12 @@ masters:
 - '[[Darth Sidious]]'
 apprentices:
 - '[[Qui-Gon Jinn]]'
+training:
+- master: '[[Yoda]]'
+  order: Jedi
+- master: '[[Darth Sidious]]'
+  order: Sith
+  period: 32–19 BBY
 ---
 
 Dooku was a Force-sensitive human male Serennian who served as a Jedi Master during the waning years of the [[Galactic Republic]] and later Count of House Serenno. He became dissatisfied with the [[Jedi Order]] and fell to the [[Dark side of the Force|dark side of the Force]], becoming the Dark Lord of the Sith Darth Tyranus. After leaving the Jedi Order, he served as Count of Serenno and Head of State of the Confederacy of Independent Systems during the [[Clone Wars]]. He was a backup for Darth Sidious, the Dark Lord of the Sith, whose plan to conquer the galaxy relied on Dooku leading a pan-galactic secessionist movement against the Republic. As such, Dooku immersed himself in the dark side of [[The Force|the Force]] and worked tirelessly to advance his and his master's Grand Plan while being unaware that he was merely a pawn of his master.

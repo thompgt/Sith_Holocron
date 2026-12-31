@@ -18,6 +18,10 @@ affiliation:
 - '[[Galactic Republic]]'
 masters:
 - '[[Yoda]]'
+training:
+- master: '[[Yoda]]'
+  order: Jedi
+  note: listed in the infobox; his Padawan master was Cyslin Myr
 ---
 
 Mace Windu was a revered Force-sensitive human male Jedi Master and member of the Jedi High Council during the last years of the Republic Era. During his time in the [[Jedi Order]], he once served as an elected leader of the [[Jedi]] and, during the [[Clone Wars]], as a Jedi General in The Grand Army of the Republic. He was the greatest champion of The Jedi Order and promoted its ancient traditions amidst the growing influence of the [[Dark side of the Force|dark side of the Force]] in the corrupt, declining days of the Republic.

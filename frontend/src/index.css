@@ -32,6 +32,11 @@
   --obsidian: #0B0C10;
   --charcoal: #1F2833;
   --steel: #C5C6C7;
+  --jedi-blue: #3987e5;
+}
+
+.lore-node:focus-visible {
+  outline: 2px solid #fff;
 }
 
 body {

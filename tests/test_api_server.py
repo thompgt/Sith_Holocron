@@ -18,8 +18,10 @@ from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 
 import src.api.server as server
+from src.graph.questions import Edge, GraphAnswer
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
+from src.vault import load_vault
 
 # --- stubs --------------------------------------------------------------
 
@@ -483,3 +485,29 @@ def test_cors_is_not_a_wildcard_with_credentials(monkeypatch):
 def test_allowed_origins_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("HOLOCRON_ALLOWED_ORIGINS", "https://a.example, https://b.example")
     assert server.allowed_origins() == ["https://a.example", "https://b.example"]
+
+
+# --- graph --------------------------------------------------------------
+
+
+def test_the_lore_map_is_served_from_the_vault(monkeypatch):
+    engine = make_engine()
+    engine.vault = load_vault("vault")
+    monkeypatch.setattr(server, "engine", engine)
+    body = TestClient(server.app).get("/api/graph").json()
+    assert len(body["nodes"]) > len(engine.vault.notes)
+    assert {"source", "target", "kind", "properties"} == set(body["edges"][0])
+
+
+def test_graph_links_reach_the_prompt_and_come_first_in_the_stream(monkeypatch):
+    edge = Edge("Darth Sidious", "Maul", "TRAINED", {"order": "Sith"})
+    links = GraphAnswer("characters", "Characters (a master of Maul)", ["Darth Sidious"], [edge])
+    monkeypatch.setattr(server, "try_answer", lambda *_: links)
+    llm = StubLLM()
+    monkeypatch.setattr(server, "engine", make_engine(llm=llm))
+    response = TestClient(server.app).post("/api/chat", json={"message": "Who trained Maul?"})
+    frames = [line[6:] for line in response.text.splitlines() if line.startswith("data: ")]
+    first = json.loads(frames[0])["graph"]
+    assert first["edges"][0]["properties"] == {"order": "Sith"}
+    assert json.loads(frames[1]) == {"content": "I "}
+    assert "Darth Sidious trained Maul (Sith training)" in llm.calls[0][2]

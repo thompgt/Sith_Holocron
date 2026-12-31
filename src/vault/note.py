@@ -26,6 +26,30 @@ NoteType = Literal["character", "concept", "organization", "event", "place", "ob
 RELATION_FIELDS = ("masters", "apprentices", "affiliation", "related")
 
 
+class Training(BaseModel):
+    """One entry of an apprentice's ``training``: what a ``masters`` link means.
+
+    Kept on the apprentice's note only, so there is one place to correct it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    master: str
+    order: Literal["Jedi", "Sith"]
+    #: Free text, such as "44–32 BBY". Left out where the notes don't say.
+    period: str | None = None
+    note: str | None = None
+
+
+class Participant(BaseModel):
+    """One character in an event note's ``participants``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    who: str
+    role: str
+
+
 class Frontmatter(BaseModel):
     """The properties every note must carry, and the typed relations it may.
 
@@ -45,6 +69,10 @@ class Frontmatter(BaseModel):
     apprentices: list[str] = Field(default_factory=list)
     affiliation: list[str] = Field(default_factory=list)
     related: list[str] = Field(default_factory=list)
+    training: list[Training] = Field(default_factory=list)
+    participants: list[Participant] = Field(default_factory=list)
+    species: str | None = None
+    homeworld: str | None = None
     #: Persona ids allowed to "know" this note. Empty means every persona.
     known_by: list[str] = Field(default_factory=list)
 
@@ -73,6 +101,10 @@ class Note:
             if targets:
                 out[name] = targets
         return out
+
+    def species_name(self) -> str | None:
+        """The species without the infobox's aside: "Human ( Naboo )" -> "Human"."""
+        return (self.meta.species or "").split("(")[0].strip() or None
 
     def plain_text(self) -> str:
         """The body with link syntax reduced to the words a reader sees."""
@@ -117,6 +149,9 @@ def parse_note(path: Path) -> Note:
         for value in getattr(meta, name):
             for target in link_targets(value):
                 seen.setdefault(target, None)
+    for value in [t.master for t in meta.training] + [p.who for p in meta.participants]:
+        for target in link_targets(value):
+            seen.setdefault(target, None)
     return Note(path=path, meta=meta, body=body, links=list(seen))
 
 
