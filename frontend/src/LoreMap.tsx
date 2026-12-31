@@ -7,7 +7,7 @@ import { detail, verb, type GraphEdge, type GraphNode } from './graph';
 
 const WIDTH = 1000;
 const HEIGHT = 720;
-const MARGIN = 60;
+const MARGIN = 90;
 
 const FILTERS = [
   { kind: 'TRAINED', label: 'Training' },
@@ -34,6 +34,7 @@ function Shape({ type }: { type: string }) {
     case 'event': return <path d="M0,-9 L9,0 L0,9 L-9,0 Z" />;
     case 'organization': return <rect x={-7} y={-7} width={14} height={14} />;
     case 'place': return <path d="M0,-8 L8,7 L-8,7 Z" />;
+    case 'object': return <path d="M-7,0 L-3.5,-6 L3.5,-6 L7,0 L3.5,6 L-3.5,6 Z" fillOpacity={0} strokeWidth={2} />;
     case 'species': return <circle r={5} fillOpacity={0} strokeWidth={2} />;
     default: return <rect x={-5} y={-5} width={10} height={10} fillOpacity={0} strokeWidth={2} />;
   }
@@ -60,7 +61,7 @@ function layout(nodes: GraphNode[], edges: GraphEdge[]): Map<string, { x: number
   const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
   return new Map(points.map(p => [p.id, {
     x: MARGIN + ((p.x ?? 0) - left) / (right - left || 1) * (WIDTH - 2 * MARGIN),
-    y: MARGIN / 2 + ((p.y ?? 0) - top) / (bottom - top || 1) * (HEIGHT - 1.5 * MARGIN),
+    y: MARGIN / 4 + ((p.y ?? 0) - top) / (bottom - top || 1) * (HEIGHT - MARGIN),
   }]));
 }
 
@@ -107,8 +108,8 @@ export default function LoreMap({ apiBase, selected, onSelect }: Props) {
   );
 
   return (
-    <div className="flex-1 flex min-h-0 z-10">
-      <div className="flex-1 flex flex-col min-w-0 p-4">
+    <div className="flex-1 flex min-w-0 min-h-0 h-full z-10">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 p-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
           {FILTERS.map(f => (
             <label key={f.kind} className="flex items-center gap-2 cursor-pointer">
@@ -137,7 +138,7 @@ export default function LoreMap({ apiBase, selected, onSelect }: Props) {
         {view.nodes.length === 0 && <p className="p-8 text-sm">Choose at least one kind of link.</p>}
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className="flex-1 min-h-0 w-full"
+          className="flex-1 h-0 min-h-0 w-full"
           role="group"
           aria-label="Map of the lore archive"
           onClick={() => onSelect(null)}
@@ -215,7 +216,7 @@ export default function LoreMap({ apiBase, selected, onSelect }: Props) {
         </div>
       </div>
 
-      <aside className="w-80 border-l border-sith-red/40 p-5 overflow-y-auto text-sm space-y-4">
+      <aside className="w-72 shrink-0 border-l border-sith-red/40 p-5 overflow-y-auto text-sm space-y-4">
         {!node ? (
           <p>Choose a character, event or place to see what the archive holds on it.</p>
         ) : (

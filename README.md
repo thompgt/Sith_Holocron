@@ -118,7 +118,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | --- | --- |
 | `src/main.py` | Interactive Rich CLI; also bootstraps the vector index if it does not exist. |
 | `src/ingestion/pipeline.py` | Corpus discovery and index building with no CLI and no LLM attached, so an index can be built without a TTY or an API key. |
-| `src/api/server.py` | FastAPI app: `GET /healthz`, `GET /api/personas`, SSE-streaming `POST /api/chat`, `GET /metrics`. Builds the RAG engine in the `lifespan` handler and refuses to start without an index. |
+| `src/api/server.py` | FastAPI app: `GET /healthz`, `GET /api/personas`, `GET /api/graph`, SSE-streaming `POST /api/chat`, `GET /metrics`. Builds the RAG engine in the `lifespan` handler and refuses to start without an index. |
 | `src/ingestion/lore_processor.py` | Chunks the vault's notes into `Document`s with title, note type, aliases and source URL in metadata. |
 | `src/vault/` | Note format (frontmatter + `[[wikilinks]]`) and the vault loader: link resolution by title or alias, backlinks, neighbours, validation. |
 | `vault/` | The lore vault: one Markdown note per character, concept, organization, event, place or object. Open it in Obsidian. See [`vault/README.md`](vault/README.md). |
@@ -130,10 +130,11 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/llm/groq_wrapper.py` | Groq chat wrapper with `chat()` and `stream_chat()`. |
 | `src/observability/metrics.py` | Prometheus metric families (`holocron_*`) and persona label normalization. |
 | `frontend/src/App.tsx` | React chat UI: persona sidebar, SSE stream reader, CRT/holocron styling. |
+| `frontend/src/LoreMap.tsx` | The lore map: an interactive graph of the vault, with a panel for the chosen note. |
 | `frontend/src/index.css` | Holocron theme and the custom `sith-*` palette (red, glow, obsidian, charcoal, steel), in a Tailwind v4 `@theme` block. |
 | `scripts/fetch_corpora.py` | Clones the two third-party screenplay corpora into `data/raw/`. Run this first; they are not vendored. |
 | `scripts/scrape_wookieepedia.py` | Writes vault notes from the Wookieepedia MediaWiki API: links between vault pages become `[[wikilinks]]`, infobox masters/apprentices/affiliation become typed relations. Keeps existing notes unless `--refresh`. |
-| `src/graph/` | Optional Neo4j copy of the vault's links: loading, lookup, and fallback to the vault. |
+| `src/graph/` | Optional Neo4j copy of the vault's links: loading, lookup, and fallback to the vault. `questions.py` turns questions about links into fixed Cypher queries; `explorer.py` feeds the lore map. |
 | `scripts/load_graph.py` | Rebuilds that Neo4j graph from the vault. |
 | `graph/docker-compose.yml` | Local Neo4j Community Edition, off unless started. |
 | `scripts/vault_seeds.yml` | The pages the scraper fetches, grouped by note type. |
@@ -142,6 +143,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `tests/` | `pytest` suite for parsers, vector store, retriever, persona manager, and Groq wrapper. |
 | `src/eval/persona_auditor.py` | `PersonaAuditor` — end-to-end RAG cycle plus heuristic tone/grounding checks. |
 | `src/eval/retrieval_eval.py` | Retrieval-only eval: recall@k, hit rate, MRR, rank of the first correct document. No LLM call. |
+| `src/eval/graph_eval.py`, `scripts/run_graph_eval.py` | Scores questions about how characters relate, with and without Neo4j. No LLM call. |
 | `src/eval/cases/retrieval.json` | The frozen eval cases, each checked against corpus content that is actually in the repo. |
 | `scripts/build_index.py` | Non-interactive index build. `--incremental` re-embeds only what changed; `--require-dialogue` refuses to write a lore-only index. |
 | `scripts/run_retrieval_eval.py` | Runs the eval suite against a real index. `--min-hit-rate` / `--min-mrr` turn it into a gate. |
@@ -401,7 +403,8 @@ Darth Plagueis was a Muun Dark Lord of the [[Sith]] who trained [[Darth Sidious]
 - **Add a page** by adding its name to `scripts/vault_seeds.yml` and running `python scripts/scrape_wookieepedia.py`.
   Only links to pages that are in the vault become `[[wikilinks]]`, so a scrape never adds a broken link.
 - **Edit by hand** freely. `tests/test_vault_content.py` fails the build on a broken link, a malformed note or a
-  title claimed twice, and a normal scrape keeps existing notes (`--refresh` overwrites them).
+  title claimed twice, or a training link that doesn't say whether it was Jedi or Sith. A normal scrape keeps
+  existing notes; `--refresh` replaces their text but keeps the reviewed links.
 - **Licence.** Note text is from Wookieepedia under CC BY-SA 3.0; each note's `source` links its page.
 
 `src/vault` also answers graph questions (`backlinks`, `neighbors(title, depth)`, typed `relations()`,
@@ -413,7 +416,16 @@ After editing the vault, rebuild the index (`python scripts/build_index.py`) and
 ### Optional: the graph in Neo4j
 
 The same links can be loaded into a local Neo4j Community Edition (free), to query them in Cypher and browse them
-at <http://localhost:7474> (`neo4j` / `holocron-local`). The app doesn't need it.
+at <http://localhost:7474> (`neo4j` / `holocron-local`). The app doesn't need it, but with it the chat can answer
+questions that search handles badly:
+
+- *"Which of Yoda's apprentices fought in the Clone Wars?"* (conditions)
+- *"How many masters did Anakin have?"* and *"Who trained the most apprentices?"* (counts)
+- *"How is Mace Windu connected to Maul?"* (chains)
+
+The links behind the answer are added to the prompt and listed under the reply. The model never writes Cypher:
+`src/graph/questions.py` fills in fixed, read-only queries, and only when it understands every word. Anything else
+goes to ordinary search. The **lore map** in the sidebar is drawn from the notes, so it works without Neo4j.
 
 ```bash
 docker compose -f graph/docker-compose.yml up -d --wait
@@ -432,8 +444,8 @@ RETURN master.title, answer.title
 
 The vault stays the source of truth and Neo4j is a copy. If Neo4j is off at startup, or was loaded from different
 notes, the app logs a warning and uses the vault. If it stops while the app is running, lookups move to the vault
-and Neo4j is tried again a minute later. Both give the same retrieval results, so
-`holocron_graph_fallbacks_total` is what shows it happening. Design and next phases: [`docs/NEO4J_PLAN.md`](docs/NEO4J_PLAN.md).
+and Neo4j is tried again a minute later. Until then the questions above are answered from search alone, and
+`holocron_graph_fallbacks_total` shows it happening. Design and next phases: [`docs/NEO4J_PLAN.md`](docs/NEO4J_PLAN.md).
 
 ### 4. Run the web app
 
@@ -737,6 +749,18 @@ python scripts/run_retrieval_eval.py --graph-depth 0    # without, for compariso
 python scripts/run_retrieval_eval.py --k 8 --graph-weight 1.5
 python scripts/run_retrieval_eval.py --graph neo4j      # same links, followed in Neo4j
 ```
+
+**Questions about links.** `scripts/run_graph_eval.py` asks 62 questions such as *"who has had more than one
+master"* and checks whether the passages name every character in the answer (k=4):
+
+| | Names found | Complete answers |
+| --- | --- | --- |
+| Search only | 30% | 18% |
+| Search + Neo4j | 98% | 98% |
+
+Those questions were used to improve the reader, so 98% is not what to expect on new ones. The fair figure is its
+first run on 30 questions written by someone who hadn't seen it: it understood 19, answered 17 of those well, and
+left the rest to search. It also ignored all 15 questions that only looked similar.
 
 On the Grafana source panel, chunks that only the graph search reached appear as `retriever="graph"`.
 

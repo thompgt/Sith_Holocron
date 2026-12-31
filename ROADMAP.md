@@ -56,8 +56,8 @@ Effort: **S** = a small change, **M** = several files, **L** = a feature of its 
 ## 4. Bigger expansions
 
 - [ ] **Sith council (L).** Ask one question and have several personas answer and argue.
-- [ ] **Lore graph explorer (L).** Draw the vault's links as an interactive map; click a
-      note to read it or ask about it. The link data already exists.
+- [x] **Lore graph explorer (L).** The vault's links as an interactive map; click a note to
+      see its summary and links.
 - [ ] **Agentic lore lookup (L).** Let the model call tools (search the vault, follow a
       lineage, fetch a missing article) instead of one fixed retrieval.
 - [ ] **Self-growing vault (L).** Log questions the vault could not answer and propose
