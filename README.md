@@ -133,6 +133,9 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `frontend/src/index.css` | Holocron theme and the custom `sith-*` palette (red, glow, obsidian, charcoal, steel), in a Tailwind v4 `@theme` block. |
 | `scripts/fetch_corpora.py` | Clones the two third-party screenplay corpora into `data/raw/`. Run this first; they are not vendored. |
 | `scripts/scrape_wookieepedia.py` | Writes vault notes from the Wookieepedia MediaWiki API: links between vault pages become `[[wikilinks]]`, infobox masters/apprentices/affiliation become typed relations. Keeps existing notes unless `--refresh`. |
+| `src/graph/` | Optional Neo4j copy of the vault's links: loading, lookup, and fallback to the vault. |
+| `scripts/load_graph.py` | Rebuilds that Neo4j graph from the vault. |
+| `graph/docker-compose.yml` | Local Neo4j Community Edition, off unless started. |
 | `scripts/vault_seeds.yml` | The pages the scraper fetches, grouped by note type. |
 | `scripts/parse_scripts.py` | Normalizes OT text + prequel CSVs into `data/processed/star_wars_dialogues.json`. |
 | `scripts/synthesize_dataset.py` | Builds the instruction-tuning JSONL from dialogue + lore. |
@@ -304,6 +307,8 @@ GROQ_API_KEY=your-groq-api-key
 | `HOLOCRON_GLOBAL_MINUTE_LIMIT` | `4` | Chat requests per minute across all callers |
 | `HOLOCRON_GLOBAL_DAILY_LIMIT` | `40` | Chat requests per day across all callers |
 | `HOLOCRON_MAX_CONCURRENT_CHATS` | `2` | Answers generating at once |
+| `HOLOCRON_GRAPH` | `vault` | Where lineage links are followed: `vault` (in memory) or `neo4j` (see step 3) |
+| `HOLOCRON_NEO4J_URI` / `_USER` / `_PASSWORD` | the local container | Neo4j connection, if not the one in `graph/docker-compose.yml` |
 | `HOLOCRON_TRUST_INDEX` | unset | Load a vector index without verifying its manifest (see step 3) |
 
 **Rate limits are strict on purpose.** Groq's free tier is metered in tokens: `gpt-oss-120b` allows roughly
@@ -404,6 +409,31 @@ Darth Plagueis was a Muun Dark Lord of the [[Sith]] who trained [[Darth Sidious]
 apprentice links from the notes a question names; see §10.
 
 After editing the vault, rebuild the index (`python scripts/build_index.py`) and restart the backend.
+
+### Optional: the graph in Neo4j
+
+The same links can be loaded into a local Neo4j Community Edition (free), to query them in Cypher and browse them
+at <http://localhost:7474> (`neo4j` / `holocron-local`). The app doesn't need it.
+
+```bash
+docker compose -f graph/docker-compose.yml up -d --wait
+python scripts/load_graph.py                              # again after every vault edit
+HOLOCRON_GRAPH=neo4j uvicorn src.api.server:app --port 8000
+docker compose -f graph/docker-compose.yml down           # when finished
+```
+
+In PowerShell, set the variable first: `$env:HOLOCRON_GRAPH = "neo4j"`.
+
+```cypher
+// Who trained the master of Darth Maul?
+MATCH (:Character {title: 'Maul'})<-[:TRAINED]-(master)<-[:TRAINED]-(answer)
+RETURN master.title, answer.title
+```
+
+The vault stays the source of truth and Neo4j is a copy. If Neo4j is off at startup, or was loaded from different
+notes, the app logs a warning and uses the vault. If it stops while the app is running, lookups move to the vault
+and Neo4j is tried again a minute later. Both give the same retrieval results, so
+`holocron_graph_fallbacks_total` is what shows it happening. Design and next phases: [`docs/NEO4J_PLAN.md`](docs/NEO4J_PLAN.md).
 
 ### 4. Run the web app
 
@@ -705,6 +735,7 @@ a separate decision from this change.
 python scripts/run_retrieval_eval.py                    # with expansion (default)
 python scripts/run_retrieval_eval.py --graph-depth 0    # without, for comparison
 python scripts/run_retrieval_eval.py --k 8 --graph-weight 1.5
+python scripts/run_retrieval_eval.py --graph neo4j      # same links, followed in Neo4j
 ```
 
 On the Grafana source panel, chunks that only the graph search reached appear as `retriever="graph"`.

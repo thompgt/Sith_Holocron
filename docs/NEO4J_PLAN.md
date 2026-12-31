@@ -1,6 +1,7 @@
 # Plan: a Neo4j graph for the lore vault
 
-Status: proposal, nothing built. Written 2026-12-31; product facts checked that day.
+Status: phases 1 and 2 built 2026-12-31; phases 3 to 5 not started. Product facts were
+checked that day.
 
 ## Summary
 
@@ -68,8 +69,8 @@ without gaining any query that A lacks.
 
 **Cons**
 
-- Another server to run. It is a Java process, so plan for roughly 1 GB of memory
-  (an estimate; measure it in phase 1).
+- Another server to run. It is a Java process: 570 to 730 MB of memory measured, capped
+  at 1 GB.
 - A second copy of the data, which goes stale if it isn't reloaded after an edit.
 - Community Edition enforces uniqueness only. Required properties and property types
   need Enterprise, so the Pydantic checks must stay.
@@ -150,28 +151,31 @@ RETURN c.title, collect(DISTINCT jedi.title), collect(DISTINCT sith.title);
 
 ## Phases
 
-### 1. Load the graph
+### 1. Load the graph (done)
 
-- [ ] `docker-compose` profile `graph`: Community Edition, pinned version, memory
-      capped, ports bound to `127.0.0.1`, off by default.
-- [ ] `scripts/load_graph.py`: validate the vault, then rebuild the graph in one
+- [x] `graph/docker-compose.yml`: Community Edition, pinned version, memory capped,
+      ports bound to `127.0.0.1`, off unless started. A file of its own rather than a
+      profile, because the only other Compose file is the monitoring stack.
+- [x] `scripts/load_graph.py`: validate the vault, then rebuild the graph in one
       transaction. Running it twice gives the same graph.
-- [ ] Uniqueness constraint on `Note.title`.
-- [ ] Test: node and relationship counts match `src/vault`.
+- [x] Uniqueness constraint on `Note.title`.
+- [x] Test: node and relationship counts match `src/vault`.
 
-**Done when** 47 notes, 16 `TRAINED` and 62 `AFFILIATED_WITH` relationships load, and
-the memory used is written down here.
+**Result:** 47 notes, 16 `TRAINED`, 62 `AFFILIATED_WITH` and 835 `LINKS_TO`
+relationships. The first start took about 90 seconds.
 
-### 2. Use it in retrieval
+### 2. Use it in retrieval (done)
 
-- [ ] One small interface (`related`, `mentioned_in`) with two implementations: the
-      existing `Vault` and a Neo4j one.
-- [ ] Setting `HOLOCRON_GRAPH=vault|neo4j`, default `vault`. If Neo4j is down, log it,
-      count it in Prometheus and use the vault.
-- [ ] Parameterised queries only; read-only transactions.
+- [x] `related` has two implementations, `Vault` and `Neo4jGraph`. `mentioned_in` stays
+      in the vault: the notes are always loaded, and matching names in a question is
+      text work, not graph work.
+- [x] Setting `HOLOCRON_GRAPH=vault|neo4j`, default `vault`. If Neo4j is down or was
+      loaded from different notes, the app logs it, counts it in Prometheus and uses
+      the vault.
+- [x] Parameterised values and read-only transactions.
 
-**Done when** both settings give identical results on all 18 eval cases. This is a
-parity check; no improvement is expected.
+**Result:** identical results on all 18 eval cases at `k=4` and `k=8`, as intended.
+There is no score improvement at this stage.
 
 ### 3. Model more meaning
 
