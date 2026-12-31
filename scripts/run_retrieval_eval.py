@@ -35,6 +35,8 @@ from src.eval.retrieval_eval import (  # noqa: E402
     run_suite,
     summarize,
 )
+from src.graph import GraphUnavailable, Neo4jGraph  # noqa: E402
+from src.graph.neo4j_graph import connect  # noqa: E402
 from src.llm.persona_manager import PersonaManager  # noqa: E402
 from src.retrieval.hybrid_retriever import HybridRetriever  # noqa: E402
 from src.retrieval.vector_store import IndexTrustError, VectorStoreManager  # noqa: E402
@@ -74,6 +76,12 @@ def parse_args(argv=None):
         default=1.0,
         help="weight of the graph ranking when fused with the main one (default 1.0)",
     )
+    parser.add_argument(
+        "--graph",
+        choices=("vault", "neo4j"),
+        default="vault",
+        help="follow links in the vault or in Neo4j; neo4j fails rather than falling back",
+    )
     return parser.parse_args(argv)
 
 
@@ -104,10 +112,21 @@ def main(argv=None) -> int:
         )
         return 2
 
+    vault = load_vault(args.vault_dir)
+    graph = vault
+    if args.graph == "neo4j":
+        graph = Neo4jGraph(connect())
+        try:
+            graph.check(vault)
+        except GraphUnavailable as exc:
+            print(exc, file=sys.stderr)
+            return 2
+
     retriever = HybridRetriever(
         vs_manager,
         persona_manager=PersonaManager(),
-        vault=load_vault(args.vault_dir),
+        vault=vault,
+        graph=graph,
         graph_depth=args.graph_depth,
         graph_weight=args.graph_weight,
     )

@@ -7,6 +7,7 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
 
+from src.graph import open_graph
 from src.ingestion.pipeline import build_index, collect_documents
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
@@ -33,8 +34,9 @@ class SithHolocronCLI:
         # Initialize Retriever
         if not self.vs_manager.load():
             self._bootstrap_data()
+        vault = load_vault(VAULT_DIR)
         self.retriever = HybridRetriever(
-            self.vs_manager, persona_manager=self.pm, vault=load_vault(VAULT_DIR)
+            self.vs_manager, persona_manager=self.pm, vault=vault, graph=open_graph(vault)
         )
 
     def _bootstrap_data(self):

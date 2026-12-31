@@ -13,6 +13,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool
 
+from src.graph import open_graph
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
@@ -228,13 +229,14 @@ def build_engine() -> Engine:
             "existing index; build one first with `python -m src.main`."
         )
 
+    vault = load_vault(VAULT_DIR)
     return Engine(
         pm=pm,
         # The vault supplies the lineage edges graph expansion follows. A
         # missing vault loads as empty, which turns expansion off rather than
         # failing startup: the index alone still answers.
         retriever=HybridRetriever(
-            vs_manager, persona_manager=pm, vault=load_vault(VAULT_DIR)
+            vs_manager, persona_manager=pm, vault=vault, graph=open_graph(vault)
         ),
         llm=GroqChatWrapper(),
         vs_manager=vs_manager,
