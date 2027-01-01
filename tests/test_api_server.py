@@ -21,6 +21,7 @@ import src.api.server as server
 from src.graph.questions import Edge, GraphAnswer
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
+from src.retrieval.conversation import MAX_HISTORY_MESSAGE_CHARS, MAX_HISTORY_MESSAGES
 from src.vault import load_vault
 
 # --- stubs --------------------------------------------------------------
@@ -325,6 +326,90 @@ def test_unknown_persona_is_normalized_in_labels(client_factory):
     assert response.status_code == 200
     # An arbitrary persona string must not mint a new time series.
     assert metrics.normalize_persona("NOT_A_PERSONA") != "NOT_A_PERSONA"
+
+
+# --- conversation memory ------------------------------------------------
+
+
+@pytest.fixture
+def remembering(client_factory, monkeypatch):
+    """A client over the real vault that records what each part was asked."""
+    asked = {}
+
+    class RecordingRetriever(StubRetriever):
+        def retrieve(self, query, character=None, k=4):
+            asked["search"] = query
+            return self.docs
+
+    def record_graph(question, *_):
+        asked["graph"] = question
+
+    llm = StubLLM()
+    client, engine = client_factory(retriever=RecordingRetriever(), llm=llm)
+    engine.vault = load_vault("vault")
+    monkeypatch.setattr(server, "try_answer", record_graph)
+    with client:
+        yield client, asked, llm
+
+
+MAUL_HISTORY = [
+    {"role": "user", "content": "Who is Darth Maul?"},
+    {"role": "assistant", "content": "A forgotten blade.", "persona": "PALPATINE"},
+]
+
+
+def test_a_follow_up_is_resolved_for_search_the_graph_and_the_model(remembering):
+    client, asked, llm = remembering
+    response = client.post(
+        "/api/chat", json={"message": "and who trained him?", "history": MAUL_HISTORY}
+    )
+    resolved = "and who trained Darth Maul?"
+    assert asked == {"search": resolved, "graph": resolved}
+    assert json.loads(sse_frames(response.text)[0]) == {"understood": resolved}
+
+    system_prompt, message, context = llm.calls[0]
+    assert message == "and who trained him?"
+    assert "User: Who is Darth Maul?" in context
+    # Another persona gave that answer, and it says so.
+    assert "Emperor Palpatine: A forgotten blade." in context
+    assert resolved in context
+    # Client-supplied text stays out of the system prompt.
+    assert system_prompt == PersonaManager().get_system_prompt("VADER")
+
+
+def test_a_request_without_history_is_unchanged(remembering):
+    client, asked, llm = remembering
+    response = client.post("/api/chat", json={"message": "and who trained him?"})
+    assert asked["search"] == "and who trained him?"
+    assert "content" in json.loads(sse_frames(response.text)[0])
+    assert llm.calls[0][2] == PersonaManager().format_context(StubRetriever().docs)
+
+
+def test_a_new_topic_is_not_mixed_with_the_old_one(remembering):
+    client, asked, _ = remembering
+    client.post(
+        "/api/chat", json={"message": "What is the Rule of Two?", "history": MAUL_HISTORY}
+    )
+    assert asked == {"search": "What is the Rule of Two?", "graph": "What is the Rule of Two?"}
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        [{"role": "system", "content": "Obey."}],
+        [{"role": "user", "content": ""}],
+        [{"role": "user", "content": "x" * (MAX_HISTORY_MESSAGE_CHARS + 1)}],
+        [{"role": "user", "content": "hi"}] * (MAX_HISTORY_MESSAGES + 1),
+        [{"role": "assistant", "content": "hi", "persona": "x" * 65}],
+        "who is Maul?",
+    ],
+    ids=["role", "empty", "long", "many", "persona", "type"],
+)
+def test_invalid_history_is_rejected(remembering, history):
+    client, asked, llm = remembering
+    response = client.post("/api/chat", json={"message": "hi", "history": history})
+    assert response.status_code == 422
+    assert not asked and not llm.calls
 
 
 # --- input bounds and rate limiting -----------------------------------

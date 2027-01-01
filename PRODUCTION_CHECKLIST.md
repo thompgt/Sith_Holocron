@@ -73,9 +73,9 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 
 ## 4. Product features (P1)
 
-- [ ] **Conversation history.** Each request is stateless — follow-ups ("and his master?")
-      lose context. Send last N turns from the client (bounded) and use them for query
-      rewriting before retrieval. (Workplan Task 9 is still open.)
+- [x] **Conversation history.** The client sends its recent turns (bounded), and they are
+      used to rewrite follow-ups ("and his master?") before retrieval. The server stays
+      stateless.
 - [ ] **Source citations** in the UI — return the retrieved doc titles alongside the stream so
       answers are verifiable.
 - [ ] **Frontend robustness**: persona fetch failure shows nothing (only `console.error`);
@@ -134,5 +134,5 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 2. Dockerfile + host + deploy pipeline → staging URL.
 3. Structured logging, Sentry, alerts.
 4. Moderation + prompt-injection eval.
-5. Conversation history + citations.
+5. Citations.
 6. Budget / provider fallback before announcing it publicly.

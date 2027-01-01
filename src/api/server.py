@@ -17,6 +17,7 @@ from src.graph import Neo4jGraph, explorer_graph, open_graph, try_answer
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
+from src.retrieval.conversation import MAX_HISTORY_MESSAGES, Turn, resolve_follow_up
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
 from src.vault import VAULT_DIR, Vault, load_vault
@@ -299,6 +300,8 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     persona: str = Field(default="VADER", max_length=64)
+    #: Earlier messages, oldest first, without this one. The server stores none.
+    history: list[Turn] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
 
 
 @app.get("/healthz")
@@ -363,12 +366,21 @@ async def chat(request: ChatRequest, http_request: Request):
     request_start = time.perf_counter()
 
     try:
-        docs = active.retriever.retrieve(request.message, character=request.persona, k=4)
+        # Search and the graph get the question with its "him" filled in; the
+        # model gets it as asked, with the conversation beside it.
+        question = resolve_follow_up(request.message, request.history, active.vault)
+        docs = active.retriever.retrieve(question, character=request.persona, k=4)
         # In a thread, because a query waits on the network.
         links = await run_in_threadpool(
-            try_answer, request.message, active.vault, active.graph
+            try_answer, question, active.vault, active.graph
         )
-        context = active.pm.format_context(docs, graph_facts=links.facts() if links else None)
+        context = active.pm.format_context(
+            docs,
+            graph_facts=links.facts() if links else None,
+            conversation=active.pm.format_conversation(
+                request.history, request.message, question
+            ),
+        )
         system_prompt = active.pm.get_system_prompt(request.persona)
     except Exception as e:
         # This half runs before StreamingResponse, so a failure here is a real
@@ -388,6 +400,9 @@ async def chat(request: ChatRequest, http_request: Request):
         first_token_seen = False
         completed = False
         try:
+            if question != request.message:
+                # Shown with the answer, so a wrong guess about "him" is visible.
+                yield f"data: {json.dumps({'understood': question})}\n\n"
             if links:
                 # Sent first, so the links are on screen while the answer is written.
                 yield f"data: {json.dumps({'graph': {'reading': links.reading, 'edges': [vars(e) for e in links.edges]}})}\n\n"

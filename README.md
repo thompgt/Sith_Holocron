@@ -125,6 +125,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/ingestion/script_parser.py` | Parses screenplay CSV and tab-separated dialogue files into per-line `Document`s tagged by character. |
 | `src/retrieval/vector_store.py` | `VectorStoreManager` — embeddings, FAISS index creation, similarity search, save/load. |
 | `src/retrieval/hybrid_retriever.py` | Fuses dense and lexical hits with RRF, balances lore vs. character dialogue, and applies the persona filter. |
+| `src/retrieval/conversation.py` | Conversation memory: works out who "him" is in a follow-up, and picks the recent turns the model is shown. |
 | `src/retrieval/keyword_index.py` | In-memory BM25 over the same documents as the dense index, for the proper nouns embeddings miss. |
 | `src/llm/persona_manager.py` | Persona definitions, system-prompt templates, and context formatting. |
 | `src/llm/groq_wrapper.py` | Groq chat wrapper with `chat()` and `stream_chat()`. |
@@ -208,7 +209,7 @@ flowchart TD
     A2 --> B2 --> C1
     C1 --> C2
 
-    H1 -- "POST /api/chat {message, persona}" --> G2
+    H1 -- "POST /api/chat {message, persona, history}" --> G2
     G2 --> D1
     C2 --> D1
     D1 --> D2 --> E2
@@ -234,8 +235,9 @@ flowchart TD
    the API server only *loads* an existing one.
 2. **Page load.** The React app calls `GET http://localhost:8000/api/personas`. FastAPI returns the three
    personas defined in `PersonaManager.personas`, which populate the sidebar.
-3. **Send.** The user picks a persona and submits a question. The client `POST`s `{ message, persona }` to
-   `/api/chat`.
+3. **Send.** The user picks a persona and submits a question. The client `POST`s `{ message, persona, history }` to
+   `/api/chat`, where `history` is its recent turns. A follow-up such as *"and who trained him?"* first gets its
+   name back; see [Conversation memory](#conversation-memory).
 4. **Retrieve.** The handler calls `HybridRetriever.retrieve(message, character=persona, k=4)`. That issues a
    FAISS similarity search for 12 candidates, partitions them by `metadata["type"]`, drops dialogue lines
    spoken by anyone other than the selected character, and returns a balanced 4 — roughly half lore, half
@@ -257,6 +259,32 @@ flowchart TD
 
 The CLI (`src/main.py`) runs steps 4–6 identically, rendering the stream with `rich.live.Live` instead of HTTP.
 It has no HTTP server, so its metrics are never scraped.
+
+### Conversation memory
+
+After *"Who is Darth Maul?"*, the question *"and who trained him?"* works.
+
+- **The server stores nothing.** The client sends up to 12 earlier messages with each question, each at most
+  2,000 characters; anything else is a 422. Requests without `history` behave as before.
+- **Follow-ups are completed by fixed rules, not by an LLM** (`src/retrieval/conversation.py`). "Him" becomes the
+  last fitting character named in the conversation, so search and the graph are both asked *"and who trained Darth
+  Maul?"*. An LLM rewrite would spend Groq quota and a network wait on every follow-up, and could invent a name.
+  The UI and CLI show "Understood as: …", so a wrong guess is visible.
+- **A question that stands alone is left alone.** Nothing is carried over when it has no pronoun, or names who the
+  pronoun means (*"Why did Vader kill his master?"*). No question in the two eval suites is changed by earlier talk
+  of Maul, Leia and the Death Star.
+- **When it is unclear, it does not pick.** *"Who trained him?"* after *"Did Maul fight Obi-Wan?"* searches for both,
+  and the graph gives no answer.
+- **The model sees less than is sent**: the newest 6 messages, each cut to 300 characters, 1,200 in total. With
+  headings, a full history added 1,244 characters to the prompt, about 300 tokens; one short exchange added 274.
+  The rate limits are unchanged.
+- **Earlier answers are not trusted**, because the client could send anything as "assistant". They are quoted in the
+  user message, never put in the system prompt or sent as the model's own words.
+- **Changing persona keeps the conversation.** Each earlier answer is labelled with who gave it, so Palpatine can be
+  asked about what Vader said. **New conversation** in the sidebar (or `new` in the CLI) starts over.
+
+Limits: it knows the names in the vault, plus a few everyday ones such as "Anakin" and "the Emperor". It does not
+follow *"that"*, *"the other one"* or a lower-case name the vault lacks, though the model still sees the earlier turns.
 
 ### Metrics reference
 
@@ -302,6 +330,7 @@ GROQ_API_KEY=your-groq-api-key
 | `HOLOCRON_REASONING_EFFORT` | `low` | gpt-oss reasoning effort; empty sends none |
 | `HOLOCRON_MAX_OUTPUT_TOKENS` | `400` | Hard cap on tokens per answer |
 | `HOLOCRON_MAX_MESSAGE_CHARS` | `500` | Longest accepted question |
+| `HOLOCRON_HISTORY_CHARS` | `1200` | Most characters of earlier messages shown to the model; `0` shows none |
 | `HOLOCRON_ALLOWED_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | Comma-separated CORS origin allowlist |
 | `HOLOCRON_RATE_LIMIT_REQUESTS` | `3` | Chat requests per IP per window; `0` disables the limit |
 | `HOLOCRON_RATE_LIMIT_WINDOW` | `60` | Per-IP window, seconds |
@@ -772,7 +801,7 @@ On the Grafana source panel, chunks that only the graph search reached appear as
 python -m src.main
 ```
 
-Choose a persona by number, then chat. `exit`, `quit`, or `bye` closes the holocron.
+Choose a persona by number, then chat. `new` starts a new conversation; `exit`, `quit`, or `bye` closes the holocron.
 
 **Chat over HTTP:**
 
@@ -784,6 +813,16 @@ curl -N -X POST http://localhost:8000/api/chat \
 
 Valid `persona` values: `VADER`, `PALPATINE`, `GENERIC_SITH`. Unknown values fall back to `GENERIC_SITH` in the
 prompt and to the `other` label in metrics.
+
+To ask a follow-up, add the earlier messages, oldest first. `persona` says who gave an answer and is optional:
+
+```json
+{"message": "and who trained him?", "persona": "VADER",
+ "history": [{"role": "user", "content": "Who is Darth Maul?"},
+             {"role": "assistant", "content": "...", "persona": "VADER"}]}
+```
+
+A completed follow-up is reported first in the stream, as `data: {"understood": "and who trained Darth Maul?"}`.
 
 **Regenerate the corpora** (only needed to rebuild raw data):
 
