@@ -59,6 +59,10 @@ class Vault:
         title = self._index.get(_key(name))
         return self.notes.get(title) if title else None
 
+    def names(self) -> dict[str, str]:
+        """Every title and alias, casefolded, with the title of its note."""
+        return dict(self._index)
+
     def outgoing(self, title: str) -> list[str]:
         """Titles of notes ``title`` links to, resolved, without duplicates."""
         note = self.notes[title]

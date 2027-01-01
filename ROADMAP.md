@@ -40,9 +40,9 @@ Effort: **S** = a small change, **M** = several files, **L** = a feature of its 
 
 ## 3. Core features
 
-- [ ] **Conversation memory (M).** Every question is answered alone, so "and who trained
-      him?" fails. Send the last few turns, and rewrite follow-ups into standalone
-      questions before retrieval. The biggest improvement to how the app feels.
+- [x] **Conversation memory (M).** The client sends its last few turns, and follow-ups such
+      as "and who trained him?" are rewritten into standalone questions before retrieval, by
+      fixed rules rather than an LLM call. See "Conversation memory" in the README.
 - [ ] **Saved conversations (M).** Store chats in SQLite, with a history sidebar and export.
 - [ ] **More personas (M).** Move personas from Python into YAML files so adding one needs
       no code. Dooku has film dialogue to draw on; Maul has 3 lines and Bane and Plagueis

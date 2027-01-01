@@ -11,6 +11,12 @@ from src.graph import open_graph, try_answer
 from src.ingestion.pipeline import build_index, collect_documents
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
+from src.retrieval.conversation import (
+    MAX_HISTORY_MESSAGE_CHARS,
+    MAX_HISTORY_MESSAGES,
+    Turn,
+    resolve_follow_up,
+)
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
 from src.vault import VAULT_DIR, load_vault
@@ -91,19 +97,31 @@ class SithHolocronCLI:
 
         console.print(Panel(f"Communing with [bold red]{persona_name}[/bold red]...", border_style="red"))
 
+        history: list[Turn] = []
         while True:
             try:
                 query = console.input("\n[bold white]You:[/bold white] ")
                 if query.lower() in ["exit", "quit", "bye"]:
                     console.print("[italic red]The Holocron fades to black...[/italic red]")
                     break
+                if query.strip().lower() == "new":
+                    history = []
+                    console.print("[dim]The Holocron forgets. Ask anew.[/dim]")
+                    continue
 
                 # RAG Cycle
-                docs = self.retriever.retrieve(query, character=persona_key, k=4)
-                links = try_answer(query, self.vault, self.graph)
+                question = resolve_follow_up(query, history, self.vault)
+                if question != query:
+                    console.print(f"[dim]Understood as: {question}[/dim]", highlight=False)
+                docs = self.retriever.retrieve(question, character=persona_key, k=4)
+                links = try_answer(question, self.vault, self.graph)
                 if links:
                     console.print(f"[dim]{links.reading}[/dim]")
-                context = self.pm.format_context(docs, graph_facts=links.facts() if links else None)
+                context = self.pm.format_context(
+                    docs,
+                    graph_facts=links.facts() if links else None,
+                    conversation=self.pm.format_conversation(history, query, question),
+                )
                 system_prompt = self.pm.get_system_prompt(persona_key)
 
                 # Streaming Response
@@ -114,6 +132,16 @@ class SithHolocronCLI:
                         full_response += chunk
                         live.update(Text(full_response, style="red"))
                 print() # New line after stream
+                if query.strip() and full_response:
+                    history += [
+                        Turn(role="user", content=query[:MAX_HISTORY_MESSAGE_CHARS]),
+                        Turn(
+                            role="assistant",
+                            content=full_response[:MAX_HISTORY_MESSAGE_CHARS],
+                            persona=persona_key,
+                        ),
+                    ]
+                    history = history[-MAX_HISTORY_MESSAGES:]
 
             except KeyboardInterrupt:
                 break
@@ -139,6 +167,7 @@ class SithHolocronCLI:
         """
         console.print(welcome_text, style="red")
         console.print(Panel("SITH HOLOCRON: CHRONICLE OF THE DARK SIDE", style="bold red", border_style="red"))
+        console.print("[dim]Type 'new' to start over, 'exit' to leave.[/dim]")
 
 if __name__ == "__main__":
     cli = SithHolocronCLI()
