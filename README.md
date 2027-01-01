@@ -1,5 +1,7 @@
 # Sith Holocron
 
+## About
+
 > A retrieval-augmented Star Wars artifact: ask a question, get an answer grounded in Wookieepedia lore and delivered in the voice of Darth Vader, Emperor Palpatine, or a generic Sith Lord.
 
 ![RAG](https://img.shields.io/badge/RAG-5A4FCF?style=for-the-badge&logo=llamaindex&logoColor=white)
