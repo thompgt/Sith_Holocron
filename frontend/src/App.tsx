@@ -1,10 +1,11 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
-import { Map as MapIcon, MessageSquare, Send, Zap } from 'lucide-react';
+import { Map as MapIcon, MessageSquare, RotateCcw, Send, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import LoreMap from './LoreMap';
 import { detail, verb, type GraphLinks } from './graph';
+import { recentHistory, type Message } from './history';
 
 // --- Config ---
 // Set VITE_API_URL at build time to point the UI at a non-local backend; see
@@ -23,15 +24,6 @@ interface Persona {
   id: string;
   name: string;
   description: string;
-}
-
-interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-  /** Who gave this answer. Kept here because the sidebar choice can change later. */
-  persona?: string;
-  /** Links looked up in the graph for this answer, when it was used. */
-  links?: GraphLinks;
 }
 
 // --- Main Component ---
@@ -90,7 +82,7 @@ export default function App() {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: question, persona })
+        body: JSON.stringify({ message: question, persona, history: recentHistory(messages) })
       });
 
       if (!response.ok) {
@@ -101,7 +93,7 @@ export default function App() {
           if (typeof body.detail === 'string') detail = body.detail;
           else if (response.status === 422) detail = 'That question is too long for the Holocron.';
         } catch { /* keep the generic message */ }
-        setMessages(prev => [...prev, { role: 'assistant', persona, content: `⚠ ${detail}` }]);
+        setMessages(prev => [...prev, { role: 'assistant', persona, content: `⚠ ${detail}`, failed: true }]);
         return;
       }
 
@@ -110,6 +102,8 @@ export default function App() {
       const decoder = new TextDecoder();
       let assistantMsg = '';
       let links: GraphLinks | undefined;
+      let understood: string | undefined;
+      let failed = false;
       let pending = '';
       let finished = false;
 
@@ -137,12 +131,13 @@ export default function App() {
               const data = JSON.parse(dataStr);
               if (data.graph) links = data.graph;
               // The server sends no [DONE] after an error.
-              if (data.error) finished = true;
+              if (data.error) finished = failed = true;
+              if (data.understood) understood = data.understood;
               if (data.content || data.error) {
                 assistantMsg += data.content ?? `⚠ ${data.error}`;
               }
-              if (data.graph || data.content || data.error) {
-                const message: Message = { role: 'assistant', persona, content: assistantMsg, links };
+              if (data.understood || data.graph || data.content || data.error) {
+                const message: Message = { role: 'assistant', persona, content: assistantMsg, links, understood, failed };
                 setMessages(prev => [...prev.slice(0, -1), message]);
               }
             } catch { /* ignore parse errors */ }
@@ -156,13 +151,14 @@ export default function App() {
         setMessages(prev => {
           const last = prev[prev.length - 1];
           const content = `${last.content}\n\n⚠ The connection was lost before the answer finished.`.trim();
-          return [...prev.slice(0, -1), { ...last, content }];
+          return [...prev.slice(0, -1), { ...last, content, failed: true }];
         });
       } else {
         setMessages(prev => [...prev, {
           role: 'assistant',
           persona,
           content: '⚠ Cannot reach the Holocron server. Check that it is running, then send your question again.',
+          failed: true,
         }]);
       }
       // Put the question back, unless something new was typed meanwhile.
@@ -223,6 +219,15 @@ export default function App() {
               <Icon size={16} /> {label}
             </button>
           ))}
+          {/* Off while an answer streams in, because it is still being added to. */}
+          <button
+            onClick={() => { setMessages([]); setView('chat'); }}
+            disabled={isTyping || messages.length === 0}
+            title="Forget this conversation and start over"
+            className="w-full flex items-center gap-2 p-2 text-sm border border-transparent enabled:hover:text-white disabled:opacity-40"
+          >
+            <RotateCcw size={16} /> New conversation
+          </button>
         </div>
 
         <div className="mt-auto pt-8 border-t border-sith-red/20 text-[10px] text-sith-red/40 italic">
@@ -272,6 +277,9 @@ export default function App() {
                 )}>
                   {msg.role === 'user' ? 'Acolyte' : msg.persona}
                 </div>
+                {msg.understood && (
+                  <p className="text-xs mb-1 opacity-80">Understood as: {msg.understood}</p>
+                )}
                 <div className={cn(
                   "p-4 angular-box border text-sm relative whitespace-pre-wrap",
                   msg.role === 'user' 

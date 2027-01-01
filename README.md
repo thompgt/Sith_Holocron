@@ -131,6 +131,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/llm/groq_wrapper.py` | Groq chat wrapper with `chat()` and `stream_chat()`. |
 | `src/observability/metrics.py` | Prometheus metric families (`holocron_*`) and persona label normalization. |
 | `frontend/src/App.tsx` | React chat UI: persona sidebar, SSE stream reader, CRT/holocron styling. |
+| `frontend/src/history.ts` | The chat message type, and which recent turns are sent with a question. Failed answers are left out. |
 | `frontend/src/LoreMap.tsx` | The lore map: an interactive graph of the vault, with a panel for the chosen note. |
 | `frontend/src/index.css` | Holocron theme and the custom `sith-*` palette (red, glow, obsidian, charcoal, steel), in a Tailwind v4 `@theme` block. |
 | `scripts/fetch_corpora.py` | Clones the two third-party screenplay corpora into `data/raw/`. Run this first; they are not vendored. |
