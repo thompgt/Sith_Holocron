@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from langchain_core.documents import Document
 
+from src.llm.citations import strip_markers
 from src.retrieval.conversation import Turn, recent_turns
 
 
@@ -55,9 +56,11 @@ class PersonaManager:
             persona = self.personas["GENERIC_SITH"]
         return {alias.upper() for alias in persona["aliases"]}
 
-    def get_system_prompt(self, character: str) -> str:
+    def get_system_prompt(self, character: str, cite: bool = False) -> str:
         """
         Generates a system prompt for the specified character.
+
+        ``cite`` asks for [n] markers; the context must then be numbered too.
         """
         char_key = character.upper()
         persona = self.personas.get(char_key, self.personas["GENERIC_SITH"])
@@ -75,6 +78,13 @@ CONSTRAINTS:
 4. If the context does not contain the answer, do not hallucinate; respond as a Sith would when faced with ignorance.
 5. Your tone is {', '.join(persona['traits'])}.
 """
+        if cite:
+            prompt += (
+                "6. Each passage in the 'LORE CONTEXT' starts with its number, such as [1]. "
+                "After each statement you take from a passage, put that number in square "
+                "brackets. Use only numbers that appear there, and never mark a statement "
+                "no passage supports.\n"
+            )
         return prompt
 
     def format_conversation(
@@ -94,7 +104,8 @@ CONSTRAINTS:
             if turn.role == "assistant":
                 key = (turn.persona or "").upper()
                 speaker = self.personas.get(key, self.personas["GENERIC_SITH"])["name"]
-            lines.append(f"{speaker}: {text}")
+            # Numbers in an earlier answer point at that answer's passages.
+            lines.append(f"{speaker}: {strip_markers(text)}")
         section = ""
         if lines:
             section = (
@@ -107,10 +118,17 @@ CONSTRAINTS:
         return section.strip()
 
     def format_context(
-        self, docs: list[Document], graph_facts: str | None = None, conversation: str = ""
+        self,
+        docs: list[Document],
+        graph_facts: str | None = None,
+        conversation: str = "",
+        numbered: bool = False,
     ) -> str:
         """
         Formats retrieved documents into a structured context string for the LLM.
+
+        ``numbered`` puts each lore passage's citation number in front of it, in
+        the order src.llm.citations.sources reports them.
         """
         lore_snippets = []
         dialogue_snippets = []
@@ -120,7 +138,13 @@ CONSTRAINTS:
                 dialogue_snippets.append(f"- \"{doc.page_content}\"")
             else:
                 title = doc.metadata.get("title", "Lore")
-                lore_snippets.append(f"Source [{title}]: {doc.page_content}")
+                # Round brackets when numbered, so [ ] only ever means a citation.
+                label = (
+                    f"[{len(lore_snippets) + 1}] Source ({title})"
+                    if numbered
+                    else f"Source [{title}]"
+                )
+                lore_snippets.append(f"{label}: {doc.page_content}")
 
         context_str = ""
         if graph_facts:

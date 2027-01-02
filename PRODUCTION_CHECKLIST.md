@@ -15,14 +15,14 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 
 ## 1. Security (P0)
 
-- [ ] **Stop leaking raw exceptions to the browser.** `client_error_message()` in
+- [x] **Stop leaking raw exceptions to the browser.** `client_error_message()` in
       `src/api/server.py` returns `str(error)` for anything but a rate limit — upstream
       errors can include request IDs, URLs, or config details. Map to a fixed message +
       correlation ID; log the real error server-side.
-- [ ] **Real client IP behind a proxy.** Rate limiting keys on `request.client.host`,
+- [x] **Real client IP behind a proxy.** Rate limiting keys on `request.client.host`,
       which is the load balancer's IP in any hosted deployment — every user shares one
       bucket. Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy>` (or read
-      a trusted `X-Forwarded-For` hop) and test it.
+      a trusted `X-Forwarded-For` hop) and test it. Done with `HOLOCRON_TRUSTED_PROXIES`.
 - [ ] **Lock down `/metrics`.** It is exposed on the public app. Serve it on a separate
       internal port, or require a token / network policy.
 - [ ] **Prompt-injection guardrails.** The user query and retrieved lore are concatenated
@@ -76,7 +76,7 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 - [x] **Conversation history.** The client sends its recent turns (bounded), and they are
       used to rewrite follow-ups ("and his master?") before retrieval. The server stays
       stateless.
-- [ ] **Source citations** in the UI — return the retrieved doc titles alongside the stream so
+- [x] **Source citations** in the UI — return the retrieved doc titles alongside the stream so
       answers are verifiable.
 - [ ] **Frontend robustness**: persona fetch failure shows nothing (only `console.error`);
       add an error/retry state, a stop-generation button (`AbortController`), and a
@@ -98,7 +98,7 @@ within each section. **P0** = blocks a public launch, **P1** = needed soon after
 - [ ] **Safety eval set** (see §1) run in CI with a stub + nightly with the real model.
 - [ ] **E2E test**: Playwright against the built frontend + API with a stub LLM.
 - [ ] **Load test** (k6 / Locust) to confirm limits, concurrency gate, and memory under SSE load.
-- [ ] Frontend lint in CI (`npm run lint` is defined but not run) and a few component tests.
+- [x] Frontend lint, types and unit tests in CI. Component tests are still missing.
 - [ ] Type-check the backend (mypy/pyright) in CI.
 
 ## 6. Observability & operations (P1)

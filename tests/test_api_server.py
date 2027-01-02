@@ -10,14 +10,17 @@ GeneratorExit being a BaseException and therefore missing the `except` above it.
 
 import asyncio
 import json
+import threading
 import time
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
+from starlette.datastructures import Headers
 
 import src.api.server as server
+from src.api.client_address import parse_trusted_proxies
 from src.graph.questions import Edge, GraphAnswer
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
@@ -190,7 +193,9 @@ def test_midstream_failure_counts_error_despite_http_200(client_factory):
     assert response.status_code == 200
     frames = sse_frames(response.text)
     assert "[DONE]" not in frames
-    assert json.loads(frames[-1])["error"] == "groq is down"
+    error = json.loads(frames[-1])["error"]
+    assert "groq is down" not in error
+    assert "Reference: " in error
 
     assert counter_value(
         metrics.CHAT_REQUESTS, persona="VADER", outcome="error"
@@ -225,6 +230,7 @@ def test_client_disconnect_counts_disconnected(monkeypatch):
 
     class FakeRequest:
         client = FakeClient()
+        headers = Headers()
 
     async def consume_one_frame_then_hang_up():
         response = await server.chat(server.ChatRequest(message="hi"), FakeRequest())
@@ -294,6 +300,94 @@ def test_concurrent_streams_do_not_serialize(monkeypatch):
         f"streams serialized: {elapsed:.2f}s for two requests whose serial cost "
         f"is {serial_cost:.2f}s"
     )
+
+
+class RendezvousRetriever(StubRetriever):
+    """Returns only once ``parties`` calls are inside it at the same time."""
+
+    def __init__(self, parties):
+        super().__init__()
+        self.barrier = threading.Barrier(parties, timeout=5)
+
+    def retrieve(self, query, character=None, k=4):
+        self.barrier.wait()
+        return self.docs
+
+
+def test_retrieval_does_not_block_the_event_loop(monkeypatch):
+    """Two searches must overlap.
+
+    The barrier opens only when both are searching. With retrieval on the event
+    loop the first would wait there for a second that can never start, and the
+    barrier would break. No timing is measured, so a slow machine cannot fail it.
+    """
+    monkeypatch.setattr(server, "engine", make_engine(retriever=RendezvousRetriever(2)))
+
+    async def two_at_once():
+        transport = httpx.ASGITransport(app=server.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await asyncio.gather(
+                *(client.post("/api/chat", json={"message": m}) for m in ("one", "two"))
+            )
+
+    for response in asyncio.run(two_at_once()):
+        assert response.status_code == 200
+        assert sse_frames(response.text)[-1] == "[DONE]"
+
+
+def test_health_checks_answer_while_a_search_runs(monkeypatch):
+    started, finish = threading.Event(), threading.Event()
+
+    class SlowRetriever(StubRetriever):
+        def retrieve(self, query, character=None, k=4):
+            started.set()
+            assert finish.wait(5), "the event loop was blocked by this search"
+            return self.docs
+
+    monkeypatch.setattr(server, "engine", make_engine(retriever=SlowRetriever()))
+
+    async def check_health_mid_search():
+        transport = httpx.ASGITransport(app=server.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            chat = asyncio.create_task(client.post("/api/chat", json={"message": "hi"}))
+            await asyncio.to_thread(started.wait, 5)
+            health = await client.get("/healthz")
+            finish.set()
+            return health, await chat
+
+    health, chat = asyncio.run(check_health_mid_search())
+    assert health.status_code == 200
+    assert chat.status_code == 200
+
+
+def test_a_cancelled_search_gives_its_slot_back(monkeypatch):
+    started, finish = threading.Event(), threading.Event()
+
+    class SlowRetriever(StubRetriever):
+        def retrieve(self, query, character=None, k=4):
+            started.set()
+            finish.wait(5)
+            return self.docs
+
+    class FakeRequest:
+        client = None
+        headers = Headers()
+
+    gate = server.ConcurrencyGate(1)
+    monkeypatch.setattr(server, "concurrency_gate", gate)
+    monkeypatch.setattr(server, "engine", make_engine(retriever=SlowRetriever()))
+
+    async def cancel_mid_search():
+        chat = asyncio.create_task(server.chat(server.ChatRequest(message="hi"), FakeRequest()))
+        await asyncio.to_thread(started.wait, 5)
+        assert gate.acquire() is None
+        chat.cancel()
+        finish.set()
+        with pytest.raises(asyncio.CancelledError):
+            await chat
+
+    asyncio.run(cancel_mid_search())
+    assert gate.acquire() is not None
 
 
 def test_retrieval_failure_is_a_real_500(client_factory):
@@ -493,6 +587,60 @@ def test_concurrency_slot_is_released_after_each_answer(client_factory, monkeypa
     with client:
         for message in ("1", "2", "3"):
             assert client.post("/api/chat", json={"message": message}).status_code == 200
+
+
+def test_error_details_go_to_the_log_and_not_to_the_browser(caplog):
+    secret = "401 from https://upstream.example/v1 for key gsk_abc"
+    message = server.client_error_message(RuntimeError(secret))
+    assert "upstream" not in message and "gsk_abc" not in message
+
+    reference = message.split("Reference: ")[1].rstrip(")")
+    assert reference in caplog.text
+    assert secret in caplog.text
+
+
+def test_a_failed_search_does_not_leak_its_exception(monkeypatch):
+    monkeypatch.setattr(server, "engine", make_engine(retriever=RaisingRetriever()))
+    client = TestClient(server.app, raise_server_exceptions=False)
+    response = client.post("/api/chat", json={"message": "hi"})
+    assert response.status_code == 500
+    assert "index exploded" not in response.text
+
+
+# --- who a request is counted against -----------------------------------
+
+
+@pytest.fixture
+def ask_from(monkeypatch):
+    """Ask one question from a given peer, with one question allowed per visitor."""
+    monkeypatch.setattr(server, "engine", make_engine())
+    monkeypatch.setattr(server, "rate_limiter", server.RateLimiter(1, 60.0))
+
+    def ask(peer, forwarded_for=None):
+        headers = {"X-Forwarded-For": forwarded_for} if forwarded_for else {}
+        client = TestClient(server.app, client=(peer, 50000))
+        return client.post("/api/chat", json={"message": "hi"}, headers=headers).status_code
+
+    return ask
+
+
+def test_visitors_behind_a_trusted_proxy_have_their_own_limits(ask_from, monkeypatch):
+    monkeypatch.setattr(server, "TRUSTED_PROXIES", parse_trusted_proxies("10.0.0.0/8"))
+    assert ask_from("10.0.0.5", "203.0.113.1") == 200
+    assert ask_from("10.0.0.5", "203.0.113.2") == 200
+    assert ask_from("10.0.0.5", "203.0.113.1") == 429
+
+
+def test_a_visitor_behind_the_proxy_cannot_invent_an_address(ask_from, monkeypatch):
+    # The proxy appends the real address, so invented ones are left of it.
+    monkeypatch.setattr(server, "TRUSTED_PROXIES", parse_trusted_proxies("10.0.0.0/8"))
+    assert ask_from("10.0.0.5", "1.1.1.1, 203.0.113.1") == 200
+    assert ask_from("10.0.0.5", "2.2.2.2, 203.0.113.1") == 429
+
+
+def test_forwarded_headers_are_ignored_from_anyone_else(ask_from):
+    assert ask_from("203.0.113.9", "1.1.1.1") == 200
+    assert ask_from("203.0.113.9", "2.2.2.2") == 429
 
 
 def test_upstream_rate_limit_gets_a_friendly_message():
