@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import LoreMap from './LoreMap';
+import { citedIds, splitAnswer, type Source } from './citations';
 import { detail, verb, type GraphLinks } from './graph';
 import { recentHistory, type Message } from './history';
 
@@ -24,6 +25,46 @@ interface Persona {
   id: string;
   name: string;
   description: string;
+}
+
+// --- Sources ---
+const sourceId = (message: number, source: number) => `source-${message}-${source}`;
+
+/** Open the list a source is in, and bring it into view. */
+function showSource(id: string) {
+  const item = document.getElementById(id);
+  const list = item?.closest('details');
+  if (list) list.open = true;
+  item?.scrollIntoView({ block: 'nearest' });
+  item?.focus();
+}
+
+function Sources({ message, index, onOpen }: { message: Message; index: number; onOpen: (title: string) => void }) {
+  const sources = message.sources ?? [];
+  const cited = citedIds(message.content, sources);
+  return (
+    <details className="mt-2 text-xs max-w-full">
+      <summary className="cursor-pointer">
+        Sources ({cited.size} cited of {sources.length} retrieved)
+      </summary>
+      <ol className="mt-2 space-y-2">
+        {sources.map(s => (
+          <li key={s.id} id={sourceId(index, s.id)} tabIndex={-1} className={cited.has(s.id) ? '' : 'opacity-60'}>
+            [{s.id}]{' '}
+            <button className="underline" onClick={() => onOpen(s.title)}>{s.title}</button>
+            {!cited.has(s.id) && ' (not cited)'}
+            {s.url && (
+              <>
+                {' · '}
+                <a className="underline" href={s.url} target="_blank" rel="noreferrer">Wookieepedia, CC BY-SA</a>
+              </>
+            )}
+            <p className="mt-1 opacity-80">{s.passage}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 // --- Main Component ---
@@ -82,7 +123,7 @@ export default function App() {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: question, persona, history: recentHistory(messages) })
+        body: JSON.stringify({ message: question, persona, history: recentHistory(messages), citations: true })
       });
 
       if (!response.ok) {
@@ -102,6 +143,7 @@ export default function App() {
       const decoder = new TextDecoder();
       let assistantMsg = '';
       let links: GraphLinks | undefined;
+      let sources: Source[] | undefined;
       let understood: string | undefined;
       let failed = false;
       let pending = '';
@@ -130,14 +172,15 @@ export default function App() {
             try {
               const data = JSON.parse(dataStr);
               if (data.graph) links = data.graph;
+              if (data.sources) sources = data.sources;
               // The server sends no [DONE] after an error.
               if (data.error) finished = failed = true;
               if (data.understood) understood = data.understood;
               if (data.content || data.error) {
                 assistantMsg += data.content ?? `⚠ ${data.error}`;
               }
-              if (data.understood || data.graph || data.content || data.error) {
-                const message: Message = { role: 'assistant', persona, content: assistantMsg, links, understood, failed };
+              if (data.understood || data.graph || data.sources || data.content || data.error) {
+                const message: Message = { role: 'assistant', persona, content: assistantMsg, links, sources, understood, failed };
                 setMessages(prev => [...prev.slice(0, -1), message]);
               }
             } catch { /* ignore parse errors */ }
@@ -286,8 +329,23 @@ export default function App() {
                     ? "bg-sith-charcoal/50 border-sith-steel/20" 
                     : "bg-sith-red/5 border-sith-red text-sith-red/90 glow-text"
                 )}>
-                  {msg.content}
+                  {splitAnswer(msg.content, msg.sources).map((part, j) =>
+                    'text' in part ? part.text : (
+                      <button
+                        key={j}
+                        className="underline"
+                        aria-label={`Source ${part.source.id}: ${part.source.title}`}
+                        title={part.source.title}
+                        onClick={() => showSource(sourceId(i, part.source.id))}
+                      >
+                        [{part.source.id}]
+                      </button>
+                    )
+                  )}
                 </div>
+                {!!msg.sources?.length && msg.content && !msg.failed && (
+                  <Sources message={msg} index={i} onOpen={openEntry} />
+                )}
                 {msg.links && (
                   <details className="mt-2 text-xs max-w-full">
                     <summary className="cursor-pointer">
