@@ -1,5 +1,6 @@
 // The recent turns sent with a question, so the server can tell who "him" is.
 
+import type { Source } from './citations';
 import type { GraphLinks } from './graph';
 
 export interface Message {
@@ -9,6 +10,8 @@ export interface Message {
   persona?: string;
   /** Links looked up in the graph for this answer, when it was used. */
   links?: GraphLinks;
+  /** The passages the model was given, numbered as its [n] markers use them. */
+  sources?: Source[];
   /** A follow-up with its "him" filled in, when that was needed. */
   understood?: string;
   /** The answer is an error, or was cut short. */

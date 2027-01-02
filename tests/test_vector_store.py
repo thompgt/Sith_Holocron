@@ -1,4 +1,5 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from langchain_core.documents import Document
@@ -114,3 +115,12 @@ def test_verified_index_loads(saved_index):
     manager = VectorStoreManager(persist_directory=saved_index)
     assert manager.load() is True
     assert len(manager.search("dark side", k=1)) == 1
+
+
+def test_searches_from_several_threads_agree(vector_manager):
+    texts = [f"Passage {i} about the planet {name}" for i, name in enumerate(["Naboo", "Hoth"])]
+    vector_manager.add_documents([Document(page_content=t, metadata={}) for t in texts])
+    queries = ["Naboo", "Hoth"] * 8
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(lambda q: vector_manager.search(q, k=1)[0].page_content, queries))
+    assert all(query in text for query, text in zip(queries, found, strict=True))

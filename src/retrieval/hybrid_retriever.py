@@ -1,3 +1,4 @@
+import threading
 import time
 from collections import Counter
 from typing import TYPE_CHECKING, Optional
@@ -104,6 +105,7 @@ class HybridRetriever:
         # enable it. use_keyword=False exists to measure the difference.
         self.use_keyword = use_keyword
         self._keyword_index = keyword_index
+        self._keyword_lock = threading.Lock()
         # Used only to resolve a persona key to the speaker names it answers to
         # in the corpora. Constructed here when not supplied so a bare
         # HybridRetriever(vs) still filters correctly.
@@ -123,14 +125,16 @@ class HybridRetriever:
         nothing loaded to build from -- the dense path still works, so a missing
         lexical index degrades retrieval rather than breaking it.
         """
-        if self._keyword_index is None and self.use_keyword:
-            from src.retrieval.keyword_index import KeywordIndex
+        # Locked so that two first requests in different threads build it once.
+        with self._keyword_lock:
+            if self._keyword_index is None and self.use_keyword:
+                from src.retrieval.keyword_index import KeywordIndex
 
-            documents = self.vs_manager.all_documents()
-            if not documents:
-                return None
-            self._keyword_index = KeywordIndex(documents)
-        return self._keyword_index
+                documents = self.vs_manager.all_documents()
+                if not documents:
+                    return None
+                self._keyword_index = KeywordIndex(documents)
+            return self._keyword_index
 
     def expansion_titles(self, query: str, ranked: list[Document]) -> list[str]:
         """Notes graph expansion searches, for a query and its fused ranking.

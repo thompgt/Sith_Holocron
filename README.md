@@ -130,6 +130,8 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `src/retrieval/conversation.py` | Conversation memory: works out who "him" is in a follow-up, and picks the recent turns the model is shown. |
 | `src/retrieval/keyword_index.py` | In-memory BM25 over the same documents as the dense index, for the proper nouns embeddings miss. |
 | `src/llm/persona_manager.py` | Persona definitions, system-prompt templates, and context formatting. |
+| `src/llm/citations.py` | Numbers the passages in the prompt and removes markers that point at none of them. |
+| `src/api/client_address.py` | Which address a request is rate limited by, behind a proxy or not. |
 | `src/llm/groq_wrapper.py` | Groq chat wrapper with `chat()` and `stream_chat()`. |
 | `src/observability/metrics.py` | Prometheus metric families (`holocron_*`) and persona label normalization. |
 | `frontend/src/App.tsx` | React chat UI: persona sidebar, SSE stream reader, CRT/holocron styling. |
@@ -155,7 +157,7 @@ uses to decide whether a snippet is evidence or a voice sample.
 | `data/processed/` | Normalized dialogue JSON and the synthesized instruction dataset. |
 | `data/vector_store/` | Generated FAISS index (gitignored). |
 | `monitoring/` | Docker Compose Prometheus + Grafana stack with file-based provisioning, including the committed dashboard. |
-| `.github/workflows/ci.yml` | CI: `ruff` + `pytest`. |
+| `.github/workflows/ci.yml` | CI: lint, type checks and unit tests. |
 | `ruff.toml` | Lint config, committed so local and CI runs agree. |
 | `PROTOCOL.md` | Engineering and validation protocol (red-green-refactor, commit gatekeeping, RAG QC). |
 | `WORKPLAN.md` | Phased task breakdown, Phases 1–6. |
@@ -252,7 +254,7 @@ flowchart TD
    `openai/gpt-oss-120b` on Groq and yields content chunks as they arrive.
 7. **Stream out.** The endpoint's async generator wraps each chunk as `data: {"content": "..."}\n\n` and
    terminates with `data: [DONE]`, returned as a `StreamingResponse` with media type `text/event-stream`.
-   Exceptions become `data: {"error": "..."}` frames — still HTTP 200, which is exactly why they are counted
+   Exceptions become `data: {"error": "..."}` frames (a fixed message, never the exception text) — still HTTP 200, which is exactly why they are counted
    explicitly in `holocron_chat_errors_total`.
 8. **Render.** The browser reads the response body with a `ReadableStream` reader, parses `data:` lines, and
    mutates the last assistant message on each token, producing the live-typing effect.
@@ -288,6 +290,21 @@ After *"Who is Darth Maul?"*, the question *"and who trained him?"* works.
 
 Limits: it knows the names in the vault, plus a few everyday ones such as "Anakin" and "the Emperor". It does not
 follow *"that"*, *"the other one"* or a lower-case name the vault lacks, though the model still sees the earlier turns.
+
+### Source citations
+
+Each answer in the web UI lists the lore passages it was written from, and marks its statements with `[n]`.
+
+- **The list is the prompt.** The passages sent to the browser are the same ones, in the same order, that the
+  model was given (`src/llm/citations.py`). Dialogue lines are left out, because the prompt offers them as examples
+  of a voice and not as facts.
+- **Invented numbers never reach the reader.** The model is asked to mark statements with passage numbers. The
+  server drops any number that was not in the prompt, even when the marker arrives split across chunks.
+- **A marker is the model's own claim.** It shows which passage the model points at, not that the passage supports
+  the sentence. Passages that no marker points at are listed as "not cited".
+- **It is opt-in for API clients.** With `"citations": true` the stream gains one frame before the answer,
+  `data: {"sources": [{"id": 1, "title": "...", "passage": "...", "url": "..."}]}`, and the text may contain
+  markers. Without it, the prompt and the stream are what they were before.
 
 ### Metrics reference
 
@@ -341,6 +358,7 @@ GROQ_API_KEY=your-groq-api-key
 | `HOLOCRON_GLOBAL_MINUTE_LIMIT` | `4` | Chat requests per minute across all callers |
 | `HOLOCRON_GLOBAL_DAILY_LIMIT` | `40` | Chat requests per day across all callers |
 | `HOLOCRON_MAX_CONCURRENT_CHATS` | `2` | Answers generating at once |
+| `HOLOCRON_TRUSTED_PROXIES` | *(none)* | Comma-separated proxy addresses or CIDR ranges whose `X-Forwarded-For` is believed. Without it, everyone behind a proxy shares one per-IP limit |
 | `HOLOCRON_GRAPH` | `vault` | Where lineage links are followed: `vault` (in memory) or `neo4j` (see step 3) |
 | `HOLOCRON_NEO4J_URI` / `_USER` / `_PASSWORD` | the local container | Neo4j connection, if not the one in `graph/docker-compose.yml` |
 | `HOLOCRON_TRUST_INDEX` | unset | Load a vector index without verifying its manifest (see step 3) |
@@ -352,7 +370,13 @@ app, so the limits are layered, narrowest first: per IP per minute, per IP per d
 per day, then a cap on concurrent generations (held as 60-second leases, so a client that disconnects early
 cannot leak a slot). Every refusal is a 429 with an accurate `Retry-After`, and the UI shows its message in
 the conversation. Groq's own `RateLimitError`, if the shared quota runs out anyway, reaches the browser as a
-plain message rather than the raw upstream error.
+plain message rather than the raw upstream error. Any other failure reaches it as a fixed message with a
+reference number; the details are logged on the server under that number.
+
+**Behind a proxy**, set `HOLOCRON_TRUSTED_PROXIES` to the proxy's address and start uvicorn with
+`--no-proxy-headers`, so that this setting alone decides which forwarded addresses are believed. The header is
+read from the right, past trusted proxies only, so a visitor cannot pick an address by sending the header
+themselves.
 
 The limiters are per-process, so with *N* uvicorn workers the effective limits are *N* times the configured
 ones. They exist to protect one free-tier quota, not as a distributed quota system.
@@ -549,14 +573,15 @@ pip install -r requirements-dev.txt && ruff check .   # the linter CI runs
 
 The first `pytest` run downloads `all-MiniLM-L6-v2` (~90 MB) and takes a few minutes; later runs are quick.
 
-`.github/workflows/ci.yml` runs two jobs in parallel on pushes to `master` and on pull requests:
+`.github/workflows/ci.yml` runs three jobs in parallel on pushes to `master` and on pull requests:
 
 | Job | Steps |
 | --- | --- |
 | `lint` | `ruff check .` |
+| `frontend` | ESLint, `tsc -b` and `npm test` |
 | `test` | `pytest` on Python 3.13, with CPU-only torch |
 
-CI does not build the frontend; run `npx tsc -b && npx vite build` in `frontend/` before pushing changes there.
+CI deploys nothing and does not build the frontend; run `npm run build` in `frontend/` before pushing changes there.
 
 No Groq key is needed — the wrapper tests pass an explicit mock key and the API tests use a stub LLM — but
 `GroqChatWrapper` refuses to start without *some* key, so CI supplies an obviously fake one.
@@ -825,6 +850,8 @@ To ask a follow-up, add the earlier messages, oldest first. `persona` says who g
              {"role": "assistant", "content": "...", "persona": "VADER"}]}
 ```
 
+To get numbered sources, send `"citations": true`; see [Source citations](#source-citations).
+
 A completed follow-up is reported first in the stream, as `data: {"understood": "and who trained Darth Maul?"}`.
 
 **Regenerate the corpora** (only needed to rebuild raw data):
@@ -835,7 +862,7 @@ python scripts/parse_scripts.py         # normalize film scripts -> data/process
 python scripts/synthesize_dataset.py    # build an instruction-tuning JSONL from the dialogue set
 ```
 
-**Frontend scripts** (from `frontend/`): `npm run dev`, `npm run build`, `npm run preview`, `npm run lint`.
+**Frontend scripts** (from `frontend/`): `npm run dev`, `npm run build`, `npm run preview`, `npm run lint`, `npm test`.
 
 ---
 

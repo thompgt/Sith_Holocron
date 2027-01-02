@@ -1,8 +1,11 @@
+import asyncio
 import json
+import logging
 import math
 import os
 import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -13,7 +16,9 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
+from src.api.client_address import client_address, parse_trusted_proxies
 from src.graph import Neo4jGraph, explorer_graph, open_graph, try_answer
+from src.llm.citations import MarkerFilter, sources
 from src.llm.groq_wrapper import GroqChatWrapper
 from src.llm.persona_manager import PersonaManager
 from src.observability import metrics
@@ -21,6 +26,8 @@ from src.retrieval.conversation import MAX_HISTORY_MESSAGES, Turn, resolve_follo
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.vector_store import VectorStoreManager
 from src.vault import VAULT_DIR, Vault, load_vault
+
+logger = logging.getLogger(__name__)
 
 # --- configuration ------------------------------------------------------
 
@@ -54,6 +61,9 @@ GLOBAL_DAILY_LIMIT = int(os.getenv("HOLOCRON_GLOBAL_DAILY_LIMIT", "40"))
 
 #: Answers being generated at once. Each holds a Groq stream open.
 MAX_CONCURRENT_CHATS = int(os.getenv("HOLOCRON_MAX_CONCURRENT_CHATS", "2"))
+
+#: Proxies whose X-Forwarded-For header is believed. Empty trusts none.
+TRUSTED_PROXIES = parse_trusted_proxies(os.getenv("HOLOCRON_TRUSTED_PROXIES", ""))
 
 DAY_SECONDS = 24 * 60 * 60.0
 GLOBAL_KEY = "*"
@@ -235,14 +245,15 @@ def build_engine() -> Engine:
 
     vault = load_vault(VAULT_DIR)
     graph = open_graph(vault)
+    # The vault supplies the lineage edges graph expansion follows. A missing
+    # vault loads as empty, which turns expansion off rather than failing
+    # startup: the index alone still answers.
+    retriever = HybridRetriever(vs_manager, persona_manager=pm, vault=vault, graph=graph)
+    # Built on first use otherwise, which would make the first visitor wait.
+    _ = retriever.keyword_index
     return Engine(
         pm=pm,
-        # The vault supplies the lineage edges graph expansion follows. A
-        # missing vault loads as empty, which turns expansion off rather than
-        # failing startup: the index alone still answers.
-        retriever=HybridRetriever(
-            vs_manager, persona_manager=pm, vault=vault, graph=graph
-        ),
+        retriever=retriever,
         llm=GroqChatWrapper(),
         vs_manager=vs_manager,
         vault=vault,
@@ -302,6 +313,9 @@ class ChatRequest(BaseModel):
     persona: str = Field(default="VADER", max_length=64)
     #: Earlier messages, oldest first, without this one. The server stores none.
     history: list[Turn] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
+    #: Ask for numbered sources. Off by default, so that clients written before
+    #: citations existed get the same stream as ever.
+    citations: bool = False
 
 
 @app.get("/healthz")
@@ -345,14 +359,22 @@ def client_error_message(error: Exception) -> str:
     # SDK. It means the shared Groq quota is spent, not that the app is broken.
     if type(error).__name__ == "RateLimitError":
         return "The Holocron's power is exhausted for now. Try again later."
-    return str(error)
+    # The details can hold upstream URLs, request ids or paths, so they go to the
+    # log and the browser gets a reference to find them by.
+    reference = uuid.uuid4().hex[:8]
+    logger.error("Chat generation failed (reference %s)", reference, exc_info=error)
+    return f"The Holocron faltered before it could answer. Try again. (Reference: {reference})"
 
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest, http_request: Request):
     active = require_engine()
 
-    client_key = http_request.client.host if http_request.client else "unknown"
+    client_key = client_address(
+        http_request.client.host if http_request.client else None,
+        http_request.headers.getlist("x-forwarded-for"),
+        TRUSTED_PROXIES,
+    )
     enforce_rate_limits(client_key)
     slot = concurrency_gate.acquire()
     if slot is None:
@@ -369,8 +391,12 @@ async def chat(request: ChatRequest, http_request: Request):
         # Search and the graph get the question with its "him" filled in; the
         # model gets it as asked, with the conversation beside it.
         question = resolve_follow_up(request.message, request.history, active.vault)
-        docs = active.retriever.retrieve(question, character=request.persona, k=4)
-        # In a thread, because a query waits on the network.
+        # Both in a thread: retrieval embeds the question and scans the index, and
+        # a graph query waits on the network. On the event loop, either would
+        # freeze every other request and every answer being streamed.
+        docs = await run_in_threadpool(
+            active.retriever.retrieve, question, character=request.persona, k=4
+        )
         links = await run_in_threadpool(
             try_answer, question, active.vault, active.graph
         )
@@ -380,8 +406,10 @@ async def chat(request: ChatRequest, http_request: Request):
             conversation=active.pm.format_conversation(
                 request.history, request.message, question
             ),
+            numbered=request.citations,
         )
-        system_prompt = active.pm.get_system_prompt(request.persona)
+        system_prompt = active.pm.get_system_prompt(request.persona, cite=request.citations)
+        cited = sources(docs) if request.citations else []
     except Exception as e:
         # This half runs before StreamingResponse, so a failure here is a real
         # HTTP 500 and the instrumentator will see it. Counted anyway to keep
@@ -395,6 +423,10 @@ async def chat(request: ChatRequest, http_request: Request):
         ).observe(time.perf_counter() - request_start)
         concurrency_gate.release(slot)
         raise
+    except asyncio.CancelledError:
+        # Not an Exception, so the block above misses it.
+        concurrency_gate.release(slot)
+        raise
 
     async def event_generator():
         first_token_seen = False
@@ -406,6 +438,10 @@ async def chat(request: ChatRequest, http_request: Request):
             if links:
                 # Sent first, so the links are on screen while the answer is written.
                 yield f"data: {json.dumps({'graph': {'reading': links.reading, 'edges': [vars(e) for e in links.edges]}})}\n\n"
+            if request.citations:
+                # Exactly the passages in the prompt, numbered as they are there.
+                yield f"data: {json.dumps({'sources': cited})}\n\n"
+            markers = MarkerFilter(len(cited)) if request.citations else None
             # llm.stream_chat is a synchronous generator, and each next() blocks
             # on the network. Iterating it directly inside an async def would
             # block the event loop for the whole response: a second caller would
@@ -422,9 +458,15 @@ async def chat(request: ChatRequest, http_request: Request):
                         metrics.CHAT_TIME_TO_FIRST_TOKEN.labels(
                             persona=persona_label
                         ).observe(time.perf_counter() - request_start)
+                    text = markers.feed(chunk) if markers else chunk
+                    if not text:
+                        continue
                     metrics.CHAT_STREAMED_FRAMES.labels(persona=persona_label).inc()
                     # SSE format: data: <content>\n\n
-                    yield f"data: {json.dumps({'content': chunk})}\n\n"
+                    yield f"data: {json.dumps({'content': text})}\n\n"
+            if markers and (rest := markers.finish()):
+                metrics.CHAT_STREAMED_FRAMES.labels(persona=persona_label).inc()
+                yield f"data: {json.dumps({'content': rest})}\n\n"
             completed = True
             metrics.CHAT_REQUESTS.labels(persona=persona_label, outcome="success").inc()
             metrics.CHAT_STREAM_DURATION.labels(
