@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import threading
 
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
@@ -47,6 +48,9 @@ class VectorStoreManager:
         self.persist_directory = persist_directory
         self.index_name = index_name
         self.vector_store: FAISS | None = None
+        # The API searches from several threads, and the tokenizer behind the
+        # embedding model is not safe to share between them.
+        self._embed_lock = threading.Lock()
 
     def add_documents(self, documents: list[Document], ids: list[str] | None = None):
         """
@@ -116,11 +120,14 @@ class VectorStoreManager:
         if self.vector_store is None and not self.load():
             return []
 
-        if filter is None:
-            return self.vector_store.similarity_search(query, k=k)
+        with self._embed_lock:
+            embedding = self.embeddings.embed_query(query)
 
-        return self.vector_store.similarity_search(
-            query, k=k, filter=filter, fetch_k=self.vector_store.index.ntotal
+        if filter is None:
+            return self.vector_store.similarity_search_by_vector(embedding, k=k)
+
+        return self.vector_store.similarity_search_by_vector(
+            embedding, k=k, filter=filter, fetch_k=self.vector_store.index.ntotal
         )
 
     # --- on-disk layout -------------------------------------------------
